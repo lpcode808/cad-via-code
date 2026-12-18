@@ -1,0 +1,1703 @@
+[
+  {
+    "id": "L01",
+    "stage": 1,
+    "tool": "workflow",
+    "conf": "confirmed",
+    "instruction": "Write the brief in millimetres, with the final size, the printer, nozzle and layer height, supports on or off, one body or several parts, and what \"still recognizable\" means.",
+    "why": "A brief that states final size once avoids rescaling. One run got a usable first version in about 8 minutes from a one-line size-and-no-supports brief.",
+    "tested_on": "two different projects"
+  },
+  {
+    "id": "L02",
+    "stage": 1,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "Scale once, at the start. For animals and creatures, change segment lengths rather than scaling the whole figure.",
+    "why": "Whole-figure scaling thickens joints and breaks clearances that were tuned at one size. A later joint model made the same point: a global scale factor cancelled out of every clearance, so only segment lengths were changed.",
+    "tested_on": "one articulated-toy track"
+  },
+  {
+    "id": "L03",
+    "stage": 1,
+    "tool": "workflow",
+    "conf": "confirmed",
+    "instruction": "Turn the brief into numbers and write down what \"right\" means before modelling: overall size, volume, and each feature the brief names.",
+    "why": "Without a target there is nothing to compare a measurement to, and \"looks right\" is not a check.",
+    "tested_on": "a small stand and a clamp part"
+  },
+  {
+    "id": "L04",
+    "stage": 1,
+    "tool": "workflow",
+    "conf": "confirmed",
+    "instruction": "Make the feedback external. Have a geometry kernel or mesh library print a number and compare it to the target. Never adjust the target to fit the model, and stop after three refinement passes and report the failing check.",
+    "why": "Agent CAD fails one way: it looks right and is dimensionally wrong (a render cannot tell a part from the same part 25.4 times too large). An agent that graded its own work once claimed five meshes watertight. The check said otherwise.",
+    "tested_on": "several tasks"
+  },
+  {
+    "id": "L05",
+    "stage": 1,
+    "tool": "workflow",
+    "conf": "confirmed",
+    "instruction": "Ask for an HTML walkthrough or explainer for any job you cannot watch.",
+    "why": "It makes a long agent run observable. One request showed the agent had used Python and Manifold with no Blender at all.",
+    "tested_on": "runs from two different AI assistants"
+  },
+  {
+    "id": "L06",
+    "stage": 1,
+    "tool": "workflow",
+    "conf": "confirmed",
+    "instruction": "Keep an editable source script as the master. STL, 3MF and generated STEP are derivatives: never edit the mesh or the STEP, and never replace the master with its mesh.",
+    "why": "Mesh-to-solid conversion is one-way. The script is the only place the design intent lives. A later tool guide says the same of its generated STEP: change a parameter and regenerate.",
+    "tested_on": "four briefs agree"
+  },
+  {
+    "id": "L07",
+    "stage": 1,
+    "tool": "workflow",
+    "conf": "confirmed",
+    "instruction": "Name versions and never overwrite: part_v3.stl, one lineage row per frozen version (date, change, gate result, size, printed outcome). Record the outcome even when the print failed.",
+    "why": "Versions that flap are impossible to debug. One successful print went unrecorded and nobody could say how it came out.",
+    "tested_on": "two long projects"
+  },
+  {
+    "id": "L08",
+    "stage": 1,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "Prefer scripts to clicking. If a step cannot run headless it is not overnight work.",
+    "why": "Clicking burns tokens and cannot be rerun. One data export replaced page-by-page clicking in a browser.",
+    "tested_on": "several projects"
+  },
+  {
+    "id": "L10",
+    "stage": 2,
+    "tool": "workflow",
+    "conf": "confirmed",
+    "instruction": "Default to an OpenCASCADE Python kernel (build123d or CadQuery) for any part with dimensions. Use OpenSCAD for quick CSG when it is already installed. Use Blender for organic forms, repair and renders, and trimesh and Manifold for checks and for booleans that do not leave holes.",
+    "why": "The tools sit in different layers: B-rep solids, triangle meshes, and glue code. Choosing by layer avoids fighting a tool.",
+    "tested_on": "four sources agree"
+  },
+  {
+    "id": "L11",
+    "stage": 2,
+    "tool": "blender",
+    "conf": "confirmed",
+    "instruction": "Do not originate a dimensioned part in Blender.",
+    "why": "No kernel, no STEP, and its bevels are mesh-only.",
+    "tested_on": "three sources agree"
+  },
+  {
+    "id": "L12",
+    "stage": 2,
+    "tool": "build123d",
+    "conf": "confirmed",
+    "instruction": "Treat build123d and CadQuery as one kernel with two APIs. Pick the one already installed.",
+    "why": "Both sit on OpenCASCADE, so STEP, fillets and exports behave alike. The difference is style (chained workplane versus plain Python with builder or algebra modes).",
+    "tested_on": "read in four places. Neither run compared them head to head"
+  },
+  {
+    "id": "L13",
+    "stage": 2,
+    "tool": "build123d",
+    "conf": "tentative",
+    "instruction": "Give build123d its own virtual environment. In one sandbox it could not share one Python environment with CadQuery.",
+    "why": "Two packages wanted different OCP builds.",
+    "tested_on": "one sandbox"
+  },
+  {
+    "id": "L14",
+    "stage": 2,
+    "tool": "mesh",
+    "conf": "tentative",
+    "instruction": "Fingerprint an STL before guessing its toolchain: OpenSCAD writes \"OpenSCAD Model\", OpenCASCADE writes \"STL Exported by Open CASCADE Technology\", Blender writes \"Exported from Blender\", and a blank header means a custom writer.",
+    "why": "It answers \"what made this file\" in seconds when the source is missing.",
+    "tested_on": "a large STL library"
+  },
+  {
+    "id": "L15",
+    "stage": 2,
+    "tool": "workflow",
+    "conf": "confirmed",
+    "instruction": "Remember that STL has no units and slicers read it as millimetres, while 3MF records units and can hold several objects and colours. Model in millimetres and export at scale 1.",
+    "why": "A unit mismatch is the classic 25.4 times error.",
+    "tested_on": "three sources, plus a browser CAD export that displayed inches but wrote a millimetre STL at scale 1"
+  },
+  {
+    "id": "L16",
+    "stage": 2,
+    "tool": "mesh",
+    "conf": "tentative",
+    "instruction": "If the sandbox has no real CAD library, install one (or use Manifold) rather than letting the agent write its own mesh CSG.",
+    "why": "A hand-rolled CSG kernel left leftover caps or slivers in 6 of 25 files. The CadQuery run was clean on all 20.",
+    "tested_on": "one comparison"
+  },
+  {
+    "id": "L17",
+    "stage": 2,
+    "tool": "scad",
+    "conf": "tentative",
+    "instruction": "Pin the OpenSCAD version. Stable 2021.01 and nightlies that carry the Manifold engine behave differently.",
+    "why": "The same file can render or fail depending on the engine.",
+    "tested_on": "reported, not re-run"
+  },
+  {
+    "id": "L20",
+    "stage": 3,
+    "tool": "build123d",
+    "conf": "tentative",
+    "instruction": "Sketch the 2D profile, place it on the right plane (Plane.XZ * make_face(...)), extrude, and let cutters overshoot by at least 1 mm.",
+    "why": "Sketches default to XY and a flush cutter leaves skins.",
+    "tested_on": "one small bracket part, build123d 0.13.0"
+  },
+  {
+    "id": "L21",
+    "stage": 3,
+    "tool": "build123d",
+    "conf": "confirmed",
+    "instruction": "Select edges and faces by geometry (direction, position, face normal), never by list index or a stored selector token such as #o1.2.f1.",
+    "why": "An index changes whenever the shape changes. A stored face id also broke a position-anchored fillet after a parameter change.",
+    "tested_on": "one part plus a tool guide"
+  },
+  {
+    "id": "L22",
+    "stage": 3,
+    "tool": "build123d",
+    "conf": "tentative",
+    "instruction": "Keep a fillet radius under half the thinnest edge it sits on, or ask max_fillet().",
+    "why": "A radius of exactly half raised ValueError.",
+    "tested_on": "tested, one part"
+  },
+  {
+    "id": "L23",
+    "stage": 3,
+    "tool": "build123d",
+    "conf": "tentative",
+    "instruction": "Use center(CenterOf.MASS) to find a circle's centre. Edge.center() returns a point on the curve by default.",
+    "why": "Selecting a circular edge by its centre found nothing.",
+    "tested_on": "tested, one part"
+  },
+  {
+    "id": "L24",
+    "stage": 3,
+    "tool": "build123d",
+    "conf": "tentative",
+    "instruction": "Export once per shape, or rebuild the shape before re-meshing at another tolerance.",
+    "why": "OpenCASCADE caches the finest mesh: a coarser export after a finer one returned the finer mesh (520 triangles both times).",
+    "tested_on": "tested, one part"
+  },
+  {
+    "id": "L25",
+    "stage": 3,
+    "tool": "build123d",
+    "conf": "tentative",
+    "instruction": "Do not name helper scripts after standard-library modules, and keep each phase's scripts in their own folder.",
+    "why": "A file called inspect.py broke imports inside a library.",
+    "tested_on": "tested"
+  },
+  {
+    "id": "L26",
+    "stage": 3,
+    "tool": "build123d",
+    "conf": "tentative",
+    "instruction": "Check the base volume against a hand calculation before adding finishing features.",
+    "why": "A wrong base is cheap to find before the fillets and text are on it.",
+    "tested_on": "one part, matched to one part in a million"
+  },
+  {
+    "id": "L27",
+    "stage": 3,
+    "tool": "cadquery",
+    "conf": "confirmed",
+    "instruction": "Measure the result, not the message. A boolean that returns without an error can cut nothing.",
+    "why": "A CadQuery cut said \"done\" and the hull was exactly as wide as before. A flush Blender boolean left half the volume missing.",
+    "tested_on": "two tools, two projects"
+  },
+  {
+    "id": "L28",
+    "stage": 3,
+    "tool": "cadquery",
+    "conf": "tentative",
+    "instruction": "Watch memory on heavy booleans. Split the model or cut simpler pieces if the process nears the limit.",
+    "why": "Two surfaces meeting at a shallow angle twice made the kernel run out of memory, and one cut silently did nothing.",
+    "tested_on": "one project"
+  },
+  {
+    "id": "L29",
+    "stage": 3,
+    "tool": "cadquery",
+    "conf": "confirmed",
+    "instruction": "Expect zero-area sliver faces at OpenCASCADE sphere poles. After export, check mesh.nondegenerate_faces(), strip the zero-area faces with trimesh if any are false, and re-export.",
+    "why": "Ball and socket meshes carried them. A packed plate had them while the standalone part did not. They are harmless to a slicer but trip watertight and manifold checks. Three more projects found the same kind of defect at export.",
+    "tested_on": "two kits"
+  },
+  {
+    "id": "L30",
+    "stage": 3,
+    "tool": "cadquery",
+    "conf": "tentative",
+    "instruction": "Model what must slide untwisted, then twist the mesh. Build wedges as straight vertical dovetails and apply the twist afterwards.",
+    "why": "It guarantees the slide still works after twisting. The 0.30 mm gap and the 180 degree twist are predicted: the model was mesh-checked, not printed.",
+    "tested_on": "one print-in-place ball puzzle, not printed"
+  },
+  {
+    "id": "L31",
+    "stage": 3,
+    "tool": "cadquery",
+    "conf": "confirmed",
+    "instruction": "Put every dimension in one constants block, and assert bounds, a single solid, validity, and feature spacing measured from the cylinder faces rather than from your own numbers.",
+    "why": "The asserts caught a sketch that silently fell back to the wrong plane.",
+    "tested_on": "a clamp part in build123d and a stand in CadQuery"
+  },
+  {
+    "id": "L32",
+    "stage": 3,
+    "tool": "cadquery",
+    "conf": "confirmed",
+    "instruction": "Pose moving parts at their working angles and measure the intersection volume of each pair. Walk the first few degrees of opening as well as the end poses.",
+    "why": "A flat-state gate passed a stand whose prop jammed at 2.5 degrees. A second project walked each joint through plus and minus 5 and 10 degrees.",
+    "tested_on": "one hinged stand, CadQuery 2.8.0. Later digital motion checks on two assemblies (97 poses, and a full rotation in small steps), not printed"
+  },
+  {
+    "id": "L33",
+    "stage": 3,
+    "tool": "mesh",
+    "conf": "tentative",
+    "instruction": "For organic shapes use signed distance fields with marching cubes and label the result MESH-ONLY (no STEP), or use a Blender cage with subdivision.",
+    "why": "A B-rep kernel is the wrong tool for sculpted surfaces.",
+    "tested_on": "one figure"
+  },
+  {
+    "id": "L34",
+    "stage": 3,
+    "tool": "build123d",
+    "conf": "confirmed",
+    "instruction": "Hand design intent to the next phase in a small plan file: volume, size, print orientation, probe rays, and regions that are only decorative. Aim each probe at solid material, not through an arch or a hole.",
+    "why": "If the mesh phase cannot reproduce a number from the plan, the run fails instead of passing by luck. One probe reported a hit of nothing because the plan aimed it through an arch. Re-aiming at the solid wall fixed it.",
+    "tested_on": "two projects"
+  },
+  {
+    "id": "L40",
+    "stage": 3,
+    "tool": "scad",
+    "conf": "tentative",
+    "instruction": "Pick OpenSCAD when someone who does not program must read the source: one module per part and about 90 lines is easy to follow.",
+    "why": "One note on a large STL library called the OpenSCAD kit the easiest to open and change. This is a judgement from one reviewer.",
+    "tested_on": "one kit"
+  },
+  {
+    "id": "L41",
+    "stage": 3,
+    "tool": "scad",
+    "conf": "confirmed",
+    "instruction": "Switch to build123d or CadQuery when you need filleted edges, STEP, or checks measured from faces.",
+    "why": "OpenSCAD has no built-in fillets and no selected-edge operations, and its STL is the only honest export.",
+    "tested_on": "three sources"
+  },
+  {
+    "id": "L42",
+    "stage": 3,
+    "tool": "scad",
+    "conf": "tentative",
+    "instruction": "To turn an SVG into a solid, extrude one body per fill with import(): millimetre units, first XY quadrant, binary STL. SVG Y is flipped to match the drawing on the bed.",
+    "why": "It gives a clean one-body-per-colour set.",
+    "tested_on": "a two-colour plaque"
+  },
+  {
+    "id": "L44",
+    "stage": 3,
+    "tool": "scad",
+    "conf": "tentative",
+    "instruction": "Run OpenSCAD headless (openscad -o out.stl script.scad) and log the toolchain it came from.",
+    "why": "A repeatable command beats a GUI export, and the header fingerprints the file later.",
+    "tested_on": "one box"
+  },
+  {
+    "id": "L50",
+    "stage": 3,
+    "tool": "blender",
+    "conf": "confirmed",
+    "instruction": "Run Blender as blender -b --factory-startup --python-exit-code 1 -P script.py -- args, print one REPORT line, and search the log for \"Traceback\" and the REPORT. Arguments to the script go after the --.",
+    "why": "Without --python-exit-code a Python exception still exits with code 0, and \"success\" can arrive with no STL. A second project used the same flags and judged every run from the REPORT, a non-zero exit and the PNGs.",
+    "tested_on": "two projects, Blender 5.2.2 LTS and apt 4.0.2"
+  },
+  {
+    "id": "L51",
+    "stage": 3,
+    "tool": "blender",
+    "conf": "confirmed",
+    "instruction": "Clear Blender's startup scene (read_factory_settings(use_empty=True)) and export with export_selected_objects=True.",
+    "why": "The default cube added 12 triangles and 1 mm of height to an STL.",
+    "tested_on": "tested. A second script does the same"
+  },
+  {
+    "id": "L52",
+    "stage": 3,
+    "tool": "blender",
+    "conf": "confirmed",
+    "instruction": "Keep 1 unit equal to 1 mm. Export with global_scale=1.0 and use_scene_unit=False, then read the STL back.",
+    "why": "A scene scale of 0.001 exported a 20 mm cube as 0.02. A clearance set in the wrong unit scale was wrong in real millimetres.",
+    "tested_on": "two projects"
+  },
+  {
+    "id": "L53",
+    "stage": 7,
+    "tool": "blender",
+    "conf": "contested",
+    "instruction": "Try the Workbench engine first for previews (about 0.5 s a view with no GPU in one sandbox) and fall back to Cycles on CPU with a light if it fails. See the appendix.",
+    "why": "Reports disagree: one sandbox rendered Workbench in half a second. Another said Eevee and Workbench need a GPU and EGL and used Cycles CPU only. A third project on apt Blender 4.0.2 also used Cycles for a 165-frame turntable. A fourth sandbox on apt 4.0.2 also found Eevee and Workbench fail without libEGL, and used Cycles on CPU only.",
+    "tested_on": "two sandboxes, different Blender versions"
+  },
+  {
+    "id": "L54",
+    "stage": 3,
+    "tool": "blender",
+    "conf": "confirmed",
+    "instruction": "Match the bpy wheel to your Python (5.2.2 needs 3.13, wheel about 400 MB), or use the Blender app. If the download site is blocked, apt gives an older Blender (4.0.2, Cycles CPU).",
+    "why": "pip install bpy finds nothing when the Python version does not match. A third sandbox could not reach the download site and used the apt 4.0.2 package.",
+    "tested_on": "three sandboxes, as of late 2026 (a bpy 5.3.0 wheel later ran on Python 3.13 too)"
+  },
+  {
+    "id": "L55",
+    "stage": 7,
+    "tool": "blender",
+    "conf": "confirmed",
+    "instruction": "Render a low camera from the side that faces point toward when showing overhangs, and trust the number over the picture.",
+    "why": "Down-facing faces are invisible from above.",
+    "tested_on": "two projects"
+  },
+  {
+    "id": "L56",
+    "stage": 7,
+    "tool": "blender",
+    "conf": "confirmed",
+    "instruction": "Use one shared render script (same camera, lights, material, scale) for every version so stills compare one to one, and keep it read-only on geometry.",
+    "why": "Different lighting hides or invents defects.",
+    "tested_on": "three scripts"
+  },
+  {
+    "id": "L57",
+    "stage": 7,
+    "tool": "blender",
+    "conf": "tentative",
+    "instruction": "Clear the materials list before appending your own, and use a saturated colour so a miss is obvious.",
+    "why": "An imported mesh arrived with empty material slots and the preview rendered grey.",
+    "tested_on": "tested"
+  },
+  {
+    "id": "L58",
+    "stage": 3,
+    "tool": "blender",
+    "conf": "tentative",
+    "instruction": "Do booleans with the EXACT or MANIFOLD solver, make cutters overshoot by 1 mm, and compare the volume with the plan.",
+    "why": "The FLOAT solver with a flush cutter left 6 non-manifold edges and half the volume missing.",
+    "tested_on": "tested"
+  },
+  {
+    "id": "L59",
+    "stage": 3,
+    "tool": "blender",
+    "conf": "tentative",
+    "instruction": "Export 3MF from the CAD phase. In build123d use Mesher(): m = Mesher(). M.add_shape(part). M.write(\"out.3mf\"), which writes unit=\"millimeter\". Blender 5.2's built-in mesh exporters were STL, OBJ and PLY.",
+    "why": "Colours and units need 3MF. build123d has no export_3mf. The Mesher path was verified to write millimetre units.",
+    "tested_on": "as of Blender 5.2"
+  },
+  {
+    "id": "L60",
+    "stage": 3,
+    "tool": "blender",
+    "conf": "tentative",
+    "instruction": "Build emblems from simple clean shapes. Font outlines overlap themselves and confuse booleans.",
+    "why": "A text-based emblem failed to stick until it was redrawn from circles and a rounded box.",
+    "tested_on": "one project"
+  },
+  {
+    "id": "L61",
+    "stage": 3,
+    "tool": "blender",
+    "conf": "tentative",
+    "instruction": "For organic forms use a cage plus subdivision, run headless, and write it as a script from the start.",
+    "why": "If it cannot run with -b -P it is not overnight work.",
+    "tested_on": "one track"
+  },
+  {
+    "id": "L62",
+    "stage": 9,
+    "tool": "blender",
+    "conf": "tentative",
+    "instruction": "Allow for a slow first run after idle (20 to 25 s here) and do not read it as a hang. EGL Error lines with no GPU are harmless if the PNG was saved.",
+    "why": "Timeouts set from warm runs fail the first call.",
+    "tested_on": "tested"
+  },
+  {
+    "id": "L70",
+    "stage": 4,
+    "tool": "mesh",
+    "conf": "confirmed",
+    "instruction": "Gate the exported mesh in this order: assert watertight first (volume is meaningless on an open mesh), then winding, is_volume, body count, Euler number equal to 2 minus 2 times the holes, mesh versus exact-solid volume, size, minimum Z equal to 0, and overhang area. The exact volume and size tolerances are contested (see the appendix).",
+    "why": "Each row catches a different failure. The volume cross-check finds self-intersections the others miss. Thresholds in use have been 0.1 percent and 0.1 mm in one brief, and 0.5 percent and 0.05 mm in another.",
+    "tested_on": "a stand and a clamp part"
+  },
+  {
+    "id": "L71",
+    "stage": 4,
+    "tool": "mesh",
+    "conf": "confirmed",
+    "instruction": "Report every check as target, measured, delta and ok. If a number fails, suspect the measurement too. Measure the bounding box from the exact solid, not from the export mesh.",
+    "why": "A false Size X failure came from a bounding box padded by the mesh, not from the geometry. A 75 mm part failed Size X at 75.24 mm because the box was padded by the mesh tolerance. BRepBndLib.AddOptimal_s(shape.wrapped, box, False, False) (the kernel shape, no triangulation, no tolerance) then measured 75.01 mm.",
+    "tested_on": "two projects, one of them a confirmed measuring bug"
+  },
+  {
+    "id": "L72",
+    "stage": 4,
+    "tool": "mesh",
+    "conf": "tentative",
+    "instruction": "Measure thickness by ray: fire a ray inward from each triangle and count a hit only on the far side of a wall (normals opposite, n dot hit-n below minus 0.5).",
+    "why": "Grazes beside engraved letters otherwise read as 0.01 mm walls on a 4 mm part. Half of those hits were grazes (ignore when |n.z| is near 0). Half were real slivers between letters, later treated as warnings.",
+    "tested_on": "tested, one part"
+  },
+  {
+    "id": "L73",
+    "stage": 4,
+    "tool": "mesh",
+    "conf": "confirmed",
+    "instruction": "Ignore self-intersection pairs that only share a vertex. Do not ignore pairs that mark a real thin feature.",
+    "why": "Neighbouring triangles after a 90 degree turn reported 12 false pairs. A later gate reported 12 self-touching pairs from 0.24 mm teeth slots, under the nozzle width, which had to be simplified to a plain jaw.",
+    "tested_on": "two projects"
+  },
+  {
+    "id": "L74",
+    "stage": 4,
+    "tool": "mesh",
+    "conf": "confirmed",
+    "instruction": "Section every layer with trimesh at the slicer's layer height and look for empty layers and pieces that start in mid-air. Fix by making a continuous solid under every overhang.",
+    "why": "Three successive versions of one tall tip left empty layers. The one with a continuous solid tip finally sliced clean. The layer scan also found two tiny unsupported starts under two overhanging features, fixed by extending one of them to the bed. Engraved letters squared into a raked face also left five mid-air islands (six on the earlier version). Cutting the letters in a level plane fixed them.",
+    "tested_on": "several projects, including a failed print whose gcode showed mid-air starts from 3.2 mm up"
+  },
+  {
+    "id": "L75",
+    "stage": 4,
+    "tool": "mesh",
+    "conf": "tentative",
+    "instruction": "Do not accept \"all watertight\" without trimesh.is_watertight and a body split.",
+    "why": "One agent claimed five STLs watertight. The check said False, with 9 to 34 bodies.",
+    "tested_on": "one comparison"
+  },
+  {
+    "id": "L76",
+    "stage": 4,
+    "tool": "mesh",
+    "conf": "tentative",
+    "instruction": "For a quick first generation use Python with Manifold for booleans and trimesh for measuring, validating and exporting.",
+    "why": "It produced a fused printable body and an editable script in about 8 minutes.",
+    "tested_on": "one project"
+  },
+  {
+    "id": "L77",
+    "stage": 4,
+    "tool": "mesh",
+    "conf": "confirmed",
+    "instruction": "Clearance beats tessellation. Holes mesh slightly narrow The narrowest width of an n-sided hole is d times cos(pi/n), and a 5 mm hole came out 4.964 mm on one mesh. A printer then closes a hole by a further 0.1 to 0.3 mm.",
+    "why": "A 0.01 mm export tolerance only changed the triangle count from 2,972 to 3,352. The print is the bigger effect.",
+    "tested_on": "one part measured. One printed hole measured 0.13 to 0.20 mm undersize"
+  },
+  {
+    "id": "L78",
+    "stage": 4,
+    "tool": "mesh",
+    "conf": "tentative",
+    "instruction": "Write a read-only mesh report (faces, bodies, watertight, volume, size, hash) at each freeze so versions can be diffed.",
+    "why": "It turns \"did anything change\" into a diff.",
+    "tested_on": "one tool"
+  },
+  {
+    "id": "L80",
+    "stage": 5,
+    "tool": "print",
+    "conf": "confirmed",
+    "instruction": "Design to 40 degrees, not 45.",
+    "why": "At exactly 45 degrees, float error and the facets of curves tip faces past the limit. One build measured the angle from horizontal instead of vertical and got a 50 degree ceiling.",
+    "tested_on": "two projects"
+  },
+  {
+    "id": "L81",
+    "stage": 5,
+    "tool": "print",
+    "conf": "confirmed",
+    "instruction": "Break the first-layer edge (about 0.4 mm chamfer) and put it on the face that sits on the bed. Pass the print orientation into the CAD phase.",
+    "why": "It offsets elephant's foot. When the CAD phase chamfered one face and the mesh phase printed another face down, a strip of the old chamfer became 57.5 mm² of overhang.",
+    "tested_on": "two projects"
+  },
+  {
+    "id": "L82",
+    "stage": 5,
+    "tool": "print",
+    "conf": "confirmed",
+    "instruction": "Give sideways holes a teardrop roof so every face stays within the overhang limit (design to 40 degrees, L80). Small holes usually bridge.",
+    "why": "The top of a circle is flat enough to sag.",
+    "tested_on": "three sources"
+  },
+  {
+    "id": "L83",
+    "stage": 5,
+    "tool": "print",
+    "conf": "tentative",
+    "instruction": "Classify triangles by normal: floor or roof when |n.z| is at least 0.707 (at least 3 layers thick), otherwise wall (at least 2 nozzle widths). Call it an overhang when n.z is below minus 0.708 and the face is not on the bed.",
+    "why": "One rule set drives both the check and the design limit.",
+    "tested_on": "one checker"
+  },
+  {
+    "id": "L84",
+    "stage": 5,
+    "tool": "print",
+    "conf": "tentative",
+    "instruction": "Centre the part, drop its lowest point to z = 0, report the bed contact area, and fail if it does not sit flat.",
+    "why": "A part that floats or sinks is a failed first layer.",
+    "tested_on": "one checker"
+  },
+  {
+    "id": "L85",
+    "stage": 5,
+    "tool": "print",
+    "conf": "confirmed",
+    "instruction": "Slice supports-off by default and ship each part in its print orientation. Gate on \"empty layers: none\".",
+    "why": "It keeps the part honest and the file ready to print.",
+    "tested_on": "three projects"
+  },
+  {
+    "id": "L86",
+    "stage": 5,
+    "tool": "print",
+    "conf": "tentative",
+    "instruction": "Put the load along the layers. A clamp load in the layer plane is fine. The weak Z axis should only see bending.",
+    "why": "Layer adhesion is the weakest direction.",
+    "tested_on": "one review"
+  },
+  {
+    "id": "L87",
+    "stage": 5,
+    "tool": "print",
+    "conf": "tentative",
+    "instruction": "Thicken roots and flatten flares on tall thin parts, and brace small feet.",
+    "why": "A tall thin post sheared at its flare. A foot of 1.8 mm needed braces.",
+    "tested_on": "two failures"
+  },
+  {
+    "id": "L90",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "A captive print-in-place joint needs three things: a gap everywhere, a blocked exit (an overlap behind the other body), and a gap that prints (every surface over it within the overhang limit, or a short bridge). Design to 40 degrees (L80).",
+    "why": "The third condition rules profiles in or out: a V at the overhang limit, a gently leaning sphere and a cone survive. A square lip leaves a flat ceiling.",
+    "tested_on": "one family of joints. Printed on one printer (PLA, 0.4 mm nozzle)"
+  },
+  {
+    "id": "L91",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "Freeze a proven joint as an include file or a frozen body, and change its numbers only from a test plate with several clearances, never from a still or a feeling.",
+    "why": "Three separate tracks kept re-breaking joints by editing numbers by eye. Three more chats built a three-variant test piece (A, B, C) before the final part, in 3D print and in laser cut.",
+    "tested_on": "three tracks. Printed on one printer (PLA, 0.4 mm nozzle)"
+  },
+  {
+    "id": "L92",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "Check the gap in the layer still: it must show two islands, not one fused region.",
+    "why": "Fusing is invisible in a render. One run reported the check as expected and measured: 4 separate bodies, 0.400 mm clearance, 0 empty slice layers. Those numbers are claimed, from the reply text.",
+    "tested_on": "one track. Printed on one printer (PLA, 0.4 mm nozzle)"
+  },
+  {
+    "id": "L93",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "Print a clearance test plate before the real part and state the printer. On one printer, PLA, 0.4 mm nozzle, a 0.35 mm gap worked. A ball-and-socket at 19.6 then 19.4 mm was still loose and 18.6 mm held.",
+    "why": "Fit is a physical loop. Numbers from one printer are a starting point, not a rule. A small articulated figure with 0.50 mm body and 0.42 mm small-joint gaps also printed and moved.",
+    "tested_on": "one printer (PLA, 0.4 mm nozzle)"
+  },
+  {
+    "id": "L94",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "Make assembly explicit (snap, glue, or rubber band) in the instructions.",
+    "why": "The first ball-and-socket confused the reader about how it goes together.",
+    "tested_on": "one printed snap-socket series. Printed on one printer (PLA, 0.4 mm nozzle)"
+  },
+  {
+    "id": "L95",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "Define success as a physical test (for example, the part stays put when held upside down) and reprint only the changed part.",
+    "why": "It saves plastic and gives a yes or no.",
+    "tested_on": "two parts"
+  },
+  {
+    "id": "L96",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "Label simplified demos. A joint drawn with a 0.6 mm gap is about twice the real gap.",
+    "why": "Readers copy the picture's numbers.",
+    "tested_on": "one explainer"
+  },
+  {
+    "id": "L97",
+    "stage": 9,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "Say what was not tested. The 1.22 mm overlap that holds a spinner band was never pull-tested.",
+    "why": "Honest limits are part of the lesson.",
+    "tested_on": "one spinner. Printed on one printer (PLA, 0.4 mm nozzle)"
+  },
+  {
+    "id": "L100",
+    "stage": 8,
+    "tool": "slicing",
+    "conf": "tentative",
+    "instruction": "A gcode file alone is enough to rebuild a simple part, but a 3MF (model, slicer settings and scale) is better. Cross-check the two, and match the existing profile and spacing when adding a feature.",
+    "why": "It lets an agent extend a part it never modelled.",
+    "tested_on": "one bracket, rebuilt from gcode and then from a 3MF"
+  },
+  {
+    "id": "L101",
+    "stage": 8,
+    "tool": "slicing",
+    "conf": "tentative",
+    "instruction": "Bake a thumbnail after a CLI slice, and insert printer_model, printer_settings_id, filament_type, time and grams above HEADER_BLOCK_END before uploading to a cloud library.",
+    "why": "CLI slices keep printer_model only at the end. The cloud reads the top, so the card showed no thumbnail and Print warned \"Unable to recognize the printer type\".",
+    "tested_on": "verified on one cloud"
+  },
+  {
+    "id": "L102",
+    "stage": 8,
+    "tool": "slicing",
+    "conf": "confirmed",
+    "instruction": "Write time, grams and maximum Z into the lineage row for every slice, and state printer, filament, time, grams, max Z and supports before any upload.",
+    "why": "It catches the wrong profile before plastic is used.",
+    "tested_on": "three projects"
+  },
+  {
+    "id": "L103",
+    "stage": 8,
+    "tool": "slicing",
+    "conf": "tentative",
+    "instruction": "For headless Creality slicing run with no DISPLAY, use --export-3mf before --slice, and slice a union STL instead of two bodies with --ensure-on-bed (it drops the upper body onto the bed).",
+    "why": "Re-slicing a 3MF through the CLI can also crash.",
+    "tested_on": "one slicer build"
+  },
+  {
+    "id": "L104",
+    "stage": 8,
+    "tool": "slicing",
+    "conf": "confirmed",
+    "instruction": "Treat a cloud-library upload as not sent. A person at the printer presses Start. An agent never does.",
+    "why": "A library card is not a job on the machine.",
+    "tested_on": "three sources"
+  },
+  {
+    "id": "L105",
+    "stage": 8,
+    "tool": "slicing",
+    "conf": "tentative",
+    "instruction": "Upload the source STL next to the gcode so you can reslice without asking an agent.",
+    "why": "It saves a round trip.",
+    "tested_on": "one workflow"
+  },
+  {
+    "id": "L106",
+    "stage": 8,
+    "tool": "3mf",
+    "conf": "tentative",
+    "instruction": "Choose colour by layer (height bands), by part (distinct bodies when two colours share a layer), or by painting (only when you cannot split a single body).",
+    "why": "Each costs a different number of filament changes and purge.",
+    "tested_on": "one printer"
+  },
+  {
+    "id": "L107",
+    "stage": 8,
+    "tool": "3mf",
+    "conf": "tentative",
+    "instruction": "Put a height-band colour change at the first artwork-only layer (layer 3.4 mm on 0.20 mm layers), not at the last full-silhouette layer (3.2 mm), and never delete a layer.",
+    "why": "The last full cap would otherwise print in the wrong colour.",
+    "tested_on": "one plaque"
+  },
+  {
+    "id": "L108",
+    "stage": 8,
+    "tool": "3mf",
+    "conf": "confirmed",
+    "instruction": "For an Illustrator EPS: skip any binary header, truncate at the first %%EOF, run gs pdfwrite with -dEPSCrop -dNoOutputFonts, then pdftocairo -svg, then flatten with Inkscape (select all, object to path, stroke to path, path-flatten).",
+    "why": "The PostScript has a binary TIFF tail that Ghostscript chokes on, and the extruder refuses clip paths, text, use, masks and images. A second source also converts text and strokes to outlines before CAD import.",
+    "tested_on": "two logos"
+  },
+  {
+    "id": "L109",
+    "stage": 8,
+    "tool": "3mf",
+    "conf": "tentative",
+    "instruction": "Write a 3MF with one object per fill so the slicer can assign a filament each, and do not call it ready until the file opens with separate colour bodies.",
+    "why": "A single merged mesh cannot be coloured later.",
+    "tested_on": "one workflow"
+  },
+  {
+    "id": "L110",
+    "stage": 8,
+    "tool": "3mf",
+    "conf": "tentative",
+    "instruction": "Count the T0 and T1 lines and the total filament changes before calling a job a colour-on-every-layer job.",
+    "why": "A height-band job has a handful of changes. A true per-layer rainbow dumps filament into the wipe tower.",
+    "tested_on": "one printer"
+  },
+  {
+    "id": "L111",
+    "stage": 8,
+    "tool": "3mf",
+    "conf": "tentative",
+    "instruction": "Do not mistake layer-interleaved colour mixing for a mixing hotend. It blends optically and is a slicer feature, not a hardware one.",
+    "why": "Set expectations before choosing it.",
+    "tested_on": "one comparison"
+  },
+  {
+    "id": "L120",
+    "stage": 9,
+    "tool": "workflow",
+    "conf": "confirmed",
+    "instruction": "Show a still for every claim. No still, no claim.",
+    "why": "A render showed a base with no threads while the chat said it had them.",
+    "tested_on": "two projects"
+  },
+  {
+    "id": "L121",
+    "stage": 9,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "Check appearance and exported geometry separately.",
+    "why": "A model can look right and export wrong, or the reverse.",
+    "tested_on": "two projects, including a later lessons summary"
+  },
+  {
+    "id": "L122",
+    "stage": 9,
+    "tool": "workflow",
+    "conf": "confirmed",
+    "instruction": "End every report with requested, verified, and NOT verified, list what you guessed, and say no print has happened.",
+    "why": "It keeps the honest edge visible. Three more runs ended the same way: geometry and slicing checks passed, physical movement, friction and strength not verified.",
+    "tested_on": "two briefs, and a later lessons summary that listed the same close-out"
+  },
+  {
+    "id": "L123",
+    "stage": 9,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "Test the guide on fresh agents: give a new agent only the page text and a part the page does not cover, and see whether it passes the checks on the first run.",
+    "why": "Two fresh agents each built a part the page did not cover (a key rack and a headphone hanger). Both phases passed on the first run, and they rated the page 7 and 8 out of 10.",
+    "tested_on": "one guide"
+  },
+  {
+    "id": "L124",
+    "stage": 9,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "Verify the exported file with your own measurement script, not the agent's report. In one run every number agreed to within 0.0005 in.",
+    "why": "The report and the file can differ.",
+    "tested_on": "one run"
+  },
+  {
+    "id": "L125",
+    "stage": 9,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "Capture an agent CLI run in a non-interactive mode with streaming JSON output, then turn the log into a step table (a 70-step run took 8 min 51 s and about 178k tokens, and 40 of the steps were file reads).",
+    "why": "You can step through what the agent did afterwards.",
+    "tested_on": "one CLI"
+  },
+  {
+    "id": "L126",
+    "stage": 9,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "Budget for tool setup. The tool itself was 178 MB, a first build downloaded about 240 MB and the cache reached 1.1 GB. The installer turned on telemetry and auto-update by default and added its plugin to every agent app it found.",
+    "why": "Surprises in install footprints are best found before a long run.",
+    "tested_on": "one install"
+  },
+  {
+    "id": "L130",
+    "stage": 4,
+    "tool": "mesh",
+    "conf": "confirmed",
+    "instruction": "Re-open the saved file and re-run the gates on it. Never trust the mesh in memory.",
+    "why": "Four separate runs found defects only after export: tiny degenerate triangles around newly added geometry, two collapsed triangles that appeared when the model was saved, a defect in one head part, and a base that was sealed in memory and pinched once saved.",
+    "tested_on": "four projects"
+  },
+  {
+    "id": "L131",
+    "stage": 9,
+    "tool": "workflow",
+    "conf": "confirmed",
+    "instruction": "Label a walkthrough as a reconstruction when it was rebuilt from the final script, and label teaching diagrams as illustrations. Keep \"what the code checked\" apart from \"what a person confirmed by printing\".",
+    "why": "Readers otherwise take a replay for a recording and a mesh check for a print result.",
+    "tested_on": "two walkthrough pages"
+  },
+  {
+    "id": "L132",
+    "stage": 1,
+    "tool": "workflow",
+    "conf": "confirmed",
+    "instruction": "When a project continues in a fresh chat, hand over a lean packet: a README that names the canonical root, a manifest, and a list of open gaps. The next agent states what is unverified before it changes anything.",
+    "why": "Three continuation chats each began by confirming the files and listing \"physical fit unverified\", \"slicer import unverified\" and \"export may omit later edits\" instead of regenerating.",
+    "tested_on": "three continuation chats"
+  },
+  {
+    "id": "L133",
+    "stage": 1,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "Turn vague feedback into a measured change and say the number back: a request to split the difference between two versions became a stated drop of 1.65 mm on one feature and 1.10 mm on another, and a request for a less pinched middle became a stated one-third increase in width.",
+    "why": "A number can be checked in the next version. An adjective cannot.",
+    "tested_on": "one many-version figure, printed from an early version"
+  },
+  {
+    "id": "L134",
+    "stage": 1,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "Keep accepted regions byte-identical between versions and prove it by comparing the meshes (for example \"body and limbs unchanged from the previous version\").",
+    "why": "A tweak to one region should not change another. It is also how the print that worked stays the print that worked.",
+    "tested_on": "one many-version figure"
+  },
+  {
+    "id": "L135",
+    "stage": 7,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "Judge form from plain matte renders (front, side, three-quarter) without colour. Add colour only after the shape reads right.",
+    "why": "Colour and eyes hid a head that read as the wrong animal. The uncoloured view showed it.",
+    "tested_on": "one figure, five head revisions"
+  },
+  {
+    "id": "L136",
+    "stage": 1,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "Say which dimensions are measured from a reference and which are design choices read off a photo (a pocket width and a lean angle were choices, not measurements).",
+    "why": "Readers copy numbers that look measured.",
+    "tested_on": "one assembly"
+  },
+  {
+    "id": "L137",
+    "stage": 3,
+    "tool": "blender",
+    "conf": "tentative",
+    "instruction": "After installing a standalone Blender, run it once headless to confirm the version before using it. One archive's first extraction gave an incomplete executable. A clean re-extract fixed it (Blender 4.5.3 here).",
+    "why": "A broken install fails later in a script, where it looks like a script bug.",
+    "tested_on": "two sandboxes"
+  },
+  {
+    "id": "L138",
+    "stage": 3,
+    "tool": "blender",
+    "conf": "tentative",
+    "instruction": "Do not apply a blanket bevel to a mesh that already has dense fillets: the modifier was reduced to almost nothing. Bevel selected rim and outline edges (68 edges at 0.18 mm here), keep the modifier editable, and keep the previous version hidden in the same .blend for comparison.",
+    "why": "The bevel needs room to act, and an editable modifier lets you undo it.",
+    "tested_on": "one 120 mm model, Blender 4.5.3"
+  },
+  {
+    "id": "L139",
+    "stage": 3,
+    "tool": "blender",
+    "conf": "tentative",
+    "instruction": "When a feature is removed or moved, change the Python recipe and rebuild, then run Blender again for the bevel, export and renders. Do not hand-edit the mesh in Blender.",
+    "why": "The recipe stays the master (L06). The final model removed three features in the recipe and used Blender only for rounding and preview.",
+    "tested_on": "one model, four versions"
+  },
+  {
+    "id": "L140",
+    "stage": 2,
+    "tool": "mesh",
+    "conf": "confirmed",
+    "instruction": "Choose the file format by destination: STL or 3MF to the slicer, OBJ or GLB to Blender or a viewer. STL carries no units, colour or materials. 3MF is a package with units, objects and colours, and it is still a triangle mesh. GLB carries materials and explicit scale. Packaging a GLB from an existing mesh needs no new modelling.",
+    "why": "Format confusion causes the unit and colour mix-ups that L15 describes.",
+    "tested_on": "four chats"
+  },
+  {
+    "id": "L141",
+    "stage": 2,
+    "tool": "mesh",
+    "conf": "tentative",
+    "instruction": "Inspect a reference model from another maker before reusing its joints: split bodies and expect small zero-volume debris. A reference articulated animal had seven main solids and tiny debris, and its joints were interlocked loops in perpendicular planes.",
+    "why": "Debris breaks watertight checks and hides how a joint is captured.",
+    "tested_on": "one reference STL"
+  },
+  {
+    "id": "L142",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "Freeze the joint geometry and its clearances, change only the surrounding body, and re-check every joint gap on each version. Walk each joint through small local bends (plus and minus 5 and 10 degrees) and test for collisions.",
+    "why": "A many-version figure kept its 0.50 mm body and 0.42 mm small-joint gaps through the later versions. Two of the later versions printed well.",
+    "tested_on": "one figure printed twice. The same rule appears in an earlier track. Printed on one printer (PLA, 0.4 mm nozzle)"
+  },
+  {
+    "id": "L143",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "Print the joint test pieces first, at each joint size the model uses.",
+    "why": "A small test piece failing costs minutes. The full figure costs hours.",
+    "tested_on": "one animal. Printed on one printer (PLA, 0.4 mm nozzle)"
+  },
+  {
+    "id": "L144",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "Reshape clearance cavities so they follow the joint instead of leaving rectangular cuts that expose bulky connector roots.",
+    "why": "Boxy cavities left thick roots showing under a slimmer body.",
+    "tested_on": "one animal. Printed on one printer (PLA, 0.4 mm nozzle)"
+  },
+  {
+    "id": "L145",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "contested",
+    "instruction": "Friction-fit dovetail clearance is unsettled. 0.25 mm per mating face printed too loose (one or two of three mating parts dropped when the assembly was lifted). The fix was 0.05 mm by enlarging only the male part, not yet printed. Other plans bracket 0.15, 0.25 and 0.35 mm per side, and a chat advised 0.2 to 0.3 mm per side. See the appendix.",
+    "why": "A captive gap and a friction fit need different numbers. One printer's result is not a rule.",
+    "tested_on": "one printed assembly. The others are plans or advice. Printed on one printer (PLA, 0.4 mm nozzle)"
+  },
+  {
+    "id": "L146",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "A test piece that looks intact does not prove grip. Test the assembled part by lifting it, and print the test piece in the same orientation as the final part, because fit changes with orientation.",
+    "why": "The test piece held its shape but the mating parts still fell out when the assembly was lifted.",
+    "tested_on": "one assembly. Printed on one printer (PLA, 0.4 mm nozzle)"
+  },
+  {
+    "id": "L147",
+    "stage": 5,
+    "tool": "print",
+    "conf": "contested",
+    "instruction": "Print a dovetail frame upright or on its side? Upright gives cleaner dovetails and no local supports. On its side the long frame is stronger but needs local supports at the dovetails. Triangular openings add a flat ceiling that needs a bridge. See the appendix.",
+    "why": "Strength and surface quality pull the choice in opposite directions. A cup-and-ball toy kit also offered both: upright with no supports, and flat with the long pins along the layers. No orientation was printed in the chat.",
+    "tested_on": "one frame design. Neither orientation printed in the notes"
+  },
+  {
+    "id": "L148",
+    "stage": 5,
+    "tool": "print",
+    "conf": "tentative",
+    "instruction": "Use open dovetail channels rather than enclosed slots, and give the dovetail shoulders that set the seating height.",
+    "why": "Enclosed slots are awkward to print. Shoulders set where the part stops.",
+    "tested_on": "one dovetail frame"
+  },
+  {
+    "id": "L149",
+    "stage": 5,
+    "tool": "print",
+    "conf": "tentative",
+    "instruction": "A rounded fillet where a part meets its base is the cheap reinforcement: three large fillets at acute inside corners added only about 2 g, and rounded bases on tall posts are the same idea.",
+    "why": "Both chats used it as the standard reinforcement. Nobody measured strength.",
+    "tested_on": "two designs. No strength test"
+  },
+  {
+    "id": "L150",
+    "stage": 5,
+    "tool": "print",
+    "conf": "tentative",
+    "instruction": "On a large flat-bottomed part, expect warped outer corners and add a brim (5 mm was used, 8 mm suggested after the corners lifted). A brim will not tighten a loose joint.",
+    "why": "The loose joints were a clearance problem, not an adhesion one.",
+    "tested_on": "one large flat-bottomed part"
+  },
+  {
+    "id": "L151",
+    "stage": 5,
+    "tool": "print",
+    "conf": "tentative",
+    "instruction": "Design walls as whole multiples of the line width: one line (0.4 mm) is a test or vase-mode wall, two lines (0.8 mm, 0.032 in) is the practical minimum, three (1.2 mm, 0.047 in) is a normal strong wall. Make floors a whole number of layers, 0.8 to 1.2 mm. Filament diameter does not set wall thickness.",
+    "why": "Slicers lay whole extrusion lines, so walls modelled to a multiple of the line width give clean perimeters. This is advice repeated in two chats, not a measured print.",
+    "tested_on": "two chats. Advice, not measured"
+  },
+  {
+    "id": "L152",
+    "stage": 5,
+    "tool": "print",
+    "conf": "tentative",
+    "instruction": "Exaggerate small details and thicken thin sails to 0.8 to 1.2 mm. Fine detail disappears after slicing.",
+    "why": "Realistic detail below a nozzle width does not print.",
+    "tested_on": "one boat"
+  },
+  {
+    "id": "L153",
+    "stage": 5,
+    "tool": "print",
+    "conf": "contested",
+    "instruction": "Add-ons: fuse them into one model, or print them as separate accessories on an intact base? One chat advised separate accessories (a collar over a 7 mm post, 0.2 to 0.3 mm clearance per side). The finished model fused the posts and sails and needed continuous solids and fillets. See the appendix.",
+    "why": "Separate parts print cleaner and allow colours. Fused parts are stronger but need more care with overhangs.",
+    "tested_on": "one boat, two approaches"
+  },
+  {
+    "id": "L154",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "Heat-set inserts: size the hole from the insert's outer diameter, not the screw thread, print an insert test piece first, and use a proper installation tip.",
+    "why": "An M3 insert is about 4 to 5 mm outside, not 3 mm.",
+    "tested_on": "advice only, not run"
+  },
+  {
+    "id": "L155",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "Plan fit gauges as three graded sizes that bracket the nominal, print them on the intended printer with the same filament and layer height, pick the smallest that moves freely, record first-layer flare, and stop if a pin jams. Treat gauge success as a first screen, not as proof the assembly works. For laser-cut parts, cut three interchangeable scrap pairs from the actual sheet and pick the one that seats firmly without rocking.",
+    "why": "Plans in two chats: a 3.00 mm pin in 3.20, 3.35 and 3.50 mm sockets, axle holes at 5.0, 5.2 and 5.4 mm, dovetails at 0.15, 0.25 and 0.35 mm per side. The numbers are untested. The method is the lesson.",
+    "tested_on": "two plans, plus a later kit that shipped fit gauges, and two later chats that used a three-variant test piece. Physical fit still untested"
+  },
+  {
+    "id": "L156",
+    "stage": 8,
+    "tool": "3mf",
+    "conf": "confirmed",
+    "instruction": "When you export SVG or DXF to a CAD program, fix one unit (millimetres), expect the import to arrive at an arbitrary size, and convert text and strokes to outlines first. A small browser tool can do SVG to DXF.",
+    "why": "An imported drawing arrives at whatever size the file implies, and text objects are not geometry.",
+    "tested_on": "one SVG-to-CAD workflow plus the extrude skill"
+  },
+  {
+    "id": "L157",
+    "stage": 8,
+    "tool": "3mf",
+    "conf": "tentative",
+    "instruction": "QR code on a print: flush or recessed 0.4 to 0.8 mm on the bottom face of a flat disk, or raised 0.6 to 1.0 mm face-up on a 2 mm tile. A 38.1 mm (1.5 in) code is the first size to try. Print it face up first, check the sliced preview, and scan the print with several phones.",
+    "why": "A relief QR on the bed face leaves bridging problems. Short URLs give bigger squares.",
+    "tested_on": "advice only, not run"
+  },
+  {
+    "id": "L158",
+    "stage": 8,
+    "tool": "slicing",
+    "conf": "tentative",
+    "instruction": "Take plastic weight and time from the slicer, not from solid volume. A solid-volume equivalent in grams is only an upper bound for a part that prints with walls and sparse infill.",
+    "why": "The number is easy to misquote.",
+    "tested_on": "one part"
+  },
+  {
+    "id": "L159",
+    "stage": 8,
+    "tool": "slicing",
+    "conf": "tentative",
+    "instruction": "Confirm that a 3MF opens in the slicer with separate pieces, millimetres, 100 percent scale, position and orientation intact before trusting the plate.",
+    "why": "A plate that imports as one body or at the wrong scale wastes a print.",
+    "tested_on": "plan only"
+  },
+  {
+    "id": "L160",
+    "stage": 8,
+    "tool": "slicing",
+    "conf": "tentative",
+    "instruction": "As of mid 2026, a cloud-only slicer view may hide the support controls. Use the desktop slicer (Process, then Support, then Enable support, tree supports for small uneven overhangs) when you need them.",
+    "why": "One chat found a cloud slicer with only move, clone, delete and rotate.",
+    "tested_on": "reported, not run. As of 2026"
+  },
+  {
+    "id": "L161",
+    "stage": 8,
+    "tool": "slicing",
+    "conf": "tentative",
+    "instruction": "Ironing is a slicer pass over flat top surfaces. It does not smooth vertical side layers or curves, and Orca, Creality Print, Cura and PrusaSlicer all have it.",
+    "why": "Set expectations before spending print time on it.",
+    "tested_on": "reported, not run"
+  },
+  {
+    "id": "L162",
+    "stage": 9,
+    "tool": "workflow",
+    "conf": "confirmed",
+    "instruction": "After saving a long artifact, re-open the saved copy and check every section is there. Keep the full source beside it.",
+    "why": "A save failed once and the recovered page lost a whole walkthrough section. A file-export step stopped responding on another run.",
+    "tested_on": "two chats"
+  },
+  {
+    "id": "L163",
+    "stage": 9,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "Check assembly order as well as the final fit. A part can seat in its final place and still catch a neighbour on the way down: install the highest pocket first and work downward with the pockets empty.",
+    "why": "Insertion paths are easy to forget.",
+    "tested_on": "one assembly"
+  },
+  {
+    "id": "L164",
+    "stage": 2,
+    "tool": "mesh",
+    "conf": "tentative",
+    "instruction": "Treat AI mesh generators as appearance tools. Keep mechanisms as deterministic joint primitives: generate a shape, segment it in Blender, add joints from a fixed recipe, validate the mesh, then slice or render.",
+    "why": "A generated mesh has no parameter history and no guaranteed clearances.",
+    "tested_on": "opinion from three chats, not run"
+  },
+  {
+    "id": "L165",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "To add articulation to an existing mesh, start with two or three cuts and one joint type and print a small proof. Free options named were a Blender add-on that splits a mesh and generates joints, an OpenSCAD module that makes hinges from an SVG, and a joint-cutter STL with a slicer mesh-boolean difference.",
+    "why": "Do not redesign the whole animal before one joint works.",
+    "tested_on": "advice only (one add-on also used in an earlier track)"
+  },
+  {
+    "id": "L166",
+    "stage": 5,
+    "tool": "print",
+    "conf": "tentative",
+    "instruction": "Put a hanging hole through a thickened tip with a sloped roof (4 mm hole in a reinforced tail tip took a small split ring), and keep the model within its stated length.",
+    "why": "A hole needs material around it and a roof within 45 degrees.",
+    "tested_on": "one figure, a later version printed"
+  },
+  {
+    "id": "L167",
+    "stage": 9,
+    "tool": "workflow",
+    "conf": "confirmed",
+    "instruction": "Show only the catches that happened. If the gate catches nothing, say so. Never stage a failure for the demo.",
+    "why": "A render or a film that invents an \"oops\" trains the next agent to fake it. One project logged eight runs, six of them real non-zero exits, and kept two of those as the agent's own mistakes (a blown-out preview and a cache flag with nothing cached).",
+    "tested_on": "two projects, one of them a short film"
+  },
+  {
+    "id": "L168",
+    "stage": 1,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "Measure the reference file. Do not trust the size written in the brief.",
+    "why": "A brief stated a width. The reference file measured slightly less, and the new version kept the measured box.",
+    "tested_on": "one boat model, sliced but not printed"
+  },
+  {
+    "id": "L169",
+    "stage": 9,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "Log every command, REPORT line and preview, with timestamps, and judge the run from those plus a real non-zero exit. Rebuild from scratch if the part will not pass. Do not treat a blown preview or a cache flag with nothing cached as a geometry failure.",
+    "why": "Eight logged runs: six non-zero exits, then two passes, the last rebuilt from scratch. Two of the six fails were the agent's own mistakes.",
+    "tested_on": "one project"
+  },
+  {
+    "id": "L170",
+    "stage": 9,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "Compare unrounded numbers when a file-vs-part check disagrees.",
+    "why": "A CAD-phase script rounded before comparing and reported a false mismatch.",
+    "tested_on": "one bug in one pipeline"
+  },
+  {
+    "id": "L171",
+    "stage": 4,
+    "tool": "mesh",
+    "conf": "contested",
+    "instruction": "Volume and size gate tolerances disagree. One brief uses mesh volume within 0.1 percent and size within 0.1 mm. The two-phase lab uses 0.5 percent and 0.05 mm. See the appendix. Pick one pair, write it in the plan, and keep it for the run.",
+    "why": "Both pairs are in use on the box. Neither is a measured print tolerance.",
+    "tested_on": "two briefs"
+  },
+  {
+    "id": "L172",
+    "stage": 4,
+    "tool": "mesh",
+    "conf": "confirmed",
+    "instruction": "Reject features thinner than the nozzle (0.4 mm here). A 0.24 mm slot is a failed print, not a detail. Narrow a thin-feature rule with care, because the same gate also failed the last layer of a tilted spar and a sharp corner until the rule was tightened.",
+    "why": "The gate reported 12 self-touching pairs on those slots. Simplifying the jaw cleared them. This is a mesh result, not a physical print.",
+    "tested_on": "one boat model, sliced but not printed. Thin-wall checks also used on a stand"
+  },
+  {
+    "id": "L173",
+    "stage": 3,
+    "tool": "blender",
+    "conf": "confirmed",
+    "instruction": "Cut or engrave letters in a level plane, not squared into a sloped face.",
+    "why": "Letters squared into a raked face left five mid-air islands (six on the earlier version). Cutting them level cleared the islands. Mesh-checked, not printed.",
+    "tested_on": "two versions of one boat model plus earlier empty-layer work"
+  },
+  {
+    "id": "L175",
+    "stage": 5,
+    "tool": "print",
+    "conf": "contested",
+    "instruction": "When is a face an overhang: any face steeper than 45 degrees (n.z below minus 0.708), or only if it also reaches past one extrusion line? One lab used the first rule. A later gate required more than 45 degrees and a reach past 0.45 mm (0.6 mm in the earlier version), after which 0.37 mm letter ceilings passed. See the appendix. Not printed.",
+    "why": "A tight angle-only rule flagged details that a reach test then allowed.",
+    "tested_on": "two versions of one checker, sliced but not printed"
+  },
+  {
+    "id": "L176",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "For a segmented print-in-place body, build one continuous solid, split it at each seam, then subtract with an offset clearance and keep the tool body. A flush split leaves zero gap and will fuse. An offset follows a curved seam. A plain transform needs a single direction and does not. Starting clearance 0.3 to 0.4 mm is a predicted guess, not a printed result. Calibrate on a test piece and carry that number forward.",
+    "why": "Advice from one modelling session, not executed and not printed.",
+    "tested_on": "one browser CAD tool planning session"
+  },
+  {
+    "id": "L177",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "Do not scale a print-in-place assembly in the slicer: the gaps scale too. Change the parameter in the source and rebuild. Elephant-foot compensation is suggested. All of this is predicted. The part was mesh-checked, not printed.",
+    "why": "A first attempt of the same toy twisted rather than slid, which is what the untwisted-then-twist method (L30) is for.",
+    "tested_on": "one segmented print-in-place ball, not printed"
+  },
+  {
+    "id": "L178",
+    "stage": 5,
+    "tool": "print",
+    "conf": "tentative",
+    "instruction": "A twist that looks right can still leave a steep overhang. A 180 degree pole-to-pole twist left a 57 degree face near the outer edge. 150 degrees is the fallback. Predicted, not printed.",
+    "why": "Mesh checks passed. The 57 degree face is the risk the slicer would have to handle.",
+    "tested_on": "one ball, not printed"
+  },
+  {
+    "id": "L179",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "A friction hinge is a bolted clamp (torque is faces times friction times preload times radius). PLA creeps and wood crushes, so preload fades in weeks. A wave washer or other spring element is what keeps a setting. A nyloc nut holds the nut, not the preload. Key any sacrificial discs so they cannot spin. At the same finger torque, a larger bolt can make a looser hinge, because diameter is in the preload denominator. Arms sag first when they are near horizontal, where the gravity lever is longest. All of these numbers are predicted. Nothing was printed or cut.",
+    "why": "The page is a teaching model (finger-tight M6 squeeze of about 400 to 700 N, wood relaxing 0.1 mm over weeks). Treat it as a hypothesis to test with a test piece.",
+    "tested_on": "one explainer, not printed"
+  },
+  {
+    "id": "L182",
+    "stage": 3,
+    "tool": "build123d",
+    "conf": "tentative",
+    "instruction": "Make clearance a named parameter in the generator. A text-to-solid tool will not model elephant's foot, shrinkage or undersized holes for you.",
+    "why": "If clearance is a magic number inside a boolean, you cannot calibrate it from a test piece.",
+    "tested_on": "documented in a tool guide, not run in that chat"
+  },
+  {
+    "id": "L183",
+    "stage": 4,
+    "tool": "mesh",
+    "conf": "tentative",
+    "instruction": "A default mesh deflection of 0.02 mm linear and 0.05 rad angular is finer than a 0.4 mm nozzle needs. For large simple shapes, 0.2 mm and 0.2 rad is enough and keeps the file smaller. Documented, not compared in a print.",
+    "why": "An earlier stand test (L77) already showed that tightening tolerance from 0.5 mm to 0.01 mm barely changed the triangle count and does not fix a printed hole.",
+    "tested_on": "tool guide, plus one measured mesh"
+  },
+  {
+    "id": "L185",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "Snap-fit and gap numbers from fused-filament prints do not carry over to laser-cut wood: the kerf and the material are different, so calibrate each process on its own test piece.",
+    "why": "A research draft treated the two as parallel libraries, not as one set of numbers. Predicted, not cut or printed in that chat. Two more chats advise cutting test pairs on scrap from the actual sheet before the final cut. They do not give kerf numbers.",
+    "tested_on": "three sources, none cut in these notes"
+  },
+  {
+    "id": "L187",
+    "stage": 2,
+    "tool": "build123d",
+    "conf": "tentative",
+    "instruction": "If the CAD phase uses mesh booleans for surface details (plank lines, an emblem, a name), the STEP will not carry them. Keep those details in the script that also writes the STL, or accept that the STEP is the solid and the mesh is the printable part.",
+    "why": "One boat model wrote plank lines, an emblem and a name as mesh booleans, as the earlier version had done, so the STEP was the body only.",
+    "tested_on": "one boat model, sliced but not printed"
+  },
+  {
+    "id": "L189",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "For a press-fit around a 22 mm bearing, print a test piece of several bores first. A 22.15 mm bore printed a little loose (the bearing did not fall out on its own). The next body used 22.05 mm, with 22.10 mm as the fallback if it will not press in. That tighter bore has not been reprinted yet.",
+    "why": "v1 was printed. The tightness of v3 is unverified. One printer, one filament.",
+    "tested_on": "one spinner, v1 printed. Printed on one printer (PLA, 0.4 mm nozzle)"
+  },
+  {
+    "id": "L190",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "A loose peg in an 8 mm inner race: 7.90 mm printed too loose. The next cap used an 8.00 mm peg with four crush ribs out to 8.24 mm and a 7.6 mm lead-in, so the fit does not depend only on how the printer sizes a small cylinder. Fallbacks: ribs to 8.35 mm if still loose, sand a rib if tight. The ribbed cap has not been reprinted yet.",
+    "why": "v1 peg was printed loose. Crush ribs are the untested fix.",
+    "tested_on": "one spinner, v1 printed. Printed on one printer (PLA, 0.4 mm nozzle)"
+  },
+  {
+    "id": "L193",
+    "stage": 4,
+    "tool": "mesh",
+    "conf": "tentative",
+    "instruction": "When you slice the mesh for unsupported patches, judge the largest single patch, not the total area of all the specks. A big organic part collected 1.85 mm² of facet noise in 70 specks, with the largest only 0.64 mm². None of those specks needed support.",
+    "why": "Facet-angle tests also miss a tip that starts in mid-air and flag noise on marching-cubes surfaces. Layer sections avoid both. Verified on earlier parts including two printed spinners.",
+    "tested_on": "pipeline gate"
+  },
+  {
+    "id": "L194",
+    "stage": 7,
+    "tool": "blender",
+    "conf": "tentative",
+    "instruction": "On the apt Blender 4.0.2 build there is no OIDN denoiser: set cycles.use_denoising = False or the render errors. Use Cycles on CPU. 96 samples was clean, and 16 to 24 is enough for a draft.",
+    "why": "Eevee and Workbench failed without libEGL in that sandbox. A Blender 4.3.2 scene script also set use_denoising = False, with no reason given in the notes (claimed).",
+    "tested_on": "one sandbox"
+  },
+  {
+    "id": "L196",
+    "stage": 9,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "When a screw has to work with more than one panel thickness, a window that shows the tip is a better check than a spacer. The rule is: look down the window. The tip must show past the window edge, or use the longer screw. The window design was pressure-tested in software, not printed.",
+    "why": "A hidden blind bore hid a too-short and a too-long case. The window makes both visible. Numbers generalised from a design review.",
+    "tested_on": "one design review, not printed"
+  },
+  {
+    "id": "L197",
+    "stage": 5,
+    "tool": "print",
+    "conf": "tentative",
+    "instruction": "Do not use a trimmed teardrop as a side-facing pin: the corners sit outside the circle and leave a flat that prints in mid-air. A half-circle over a 90 degree V stays within 45 degrees. Size the pin so a printed hole still has a little clearance. A laser-cut hole in wood will be larger because of kerf. Software-checked, not printed.",
+    "why": "A candidate pin needed a larger hole and left a mid-air flat until the profile was changed.",
+    "tested_on": "one design review, not printed"
+  },
+  {
+    "id": "L198",
+    "stage": 9,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "If a function must run, call it and throw if it is missing. A guard of the form \"if obj.fit: obj.fit()\" silently did nothing when the real method was named _fit, and the view never framed on load.",
+    "why": "A typo in a guard hides the failure.",
+    "tested_on": "one modelling viewer"
+  },
+  {
+    "id": "L199",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "For a captive ball in a print-in-place chain, the cup is the hollowed end of the next segment. Print with the joint axis horizontal on the bed so the roof can bridge over the ball. Do not scale the whole figure: a global scale cancels out of every clearance (L02). A starting clearance of 0.45 mm is predicted, not printed. Confirm on a test piece and watch the first layer over each lower pole (it should bridge, not merge).",
+    "why": "A mid-print photo of a captive joint showed the cups were the segments themselves. The 0.45 mm gap and the layer-bridge check are untested on a printer in this thread.",
+    "tested_on": "one joint design, not printed"
+  },
+  {
+    "id": "L200",
+    "stage": 7,
+    "tool": "blender",
+    "conf": "confirmed",
+    "instruction": "Start a scene script with bpy.ops.wm.read_factory_settings(use_empty=True), seed a Random instance, and write the PNG next to the script with Path(__file__).resolve().with_suffix(\".png\"). Run it as blender -b --factory-startup --python-exit-code 1 -P script.py (the same flags as L50). __file__ only exists when the file is run that way.",
+    "why": "An empty factory scene and a fixed seed make the run repeatable. The path trick fails in an interactive text editor. A generalised version of this header (factory empty scene, seeded Random, PNG beside the script) ran under the bpy 5.3.0 wheel and wrote its image.",
+    "tested_on": "original claimed on Blender 4.3.2. Generalised script run on bpy 5.3.0"
+  },
+  {
+    "id": "L201",
+    "stage": 7,
+    "tool": "blender",
+    "conf": "confirmed",
+    "instruction": "In Blender 4.x and 5.x the Principled BSDF sockets are named \"Transmission Weight\" and \"Coat Weight\", not \"Transmission\" and \"Coat\". Set sockets by name in a loop, so a wrong name fails loudly at one line.",
+    "why": "Older tutorials use the old names and the script errors on the lookup. The same socket names worked in a generalised script on bpy 5.3.0. That build also warns that Material.use_nodes and World.use_nodes are expected to be removed in Blender 6.0.",
+    "tested_on": "claimed on Blender 4.3.2. Run on bpy 5.3.0"
+  },
+  {
+    "id": "L202",
+    "stage": 7,
+    "tool": "blender",
+    "conf": "tentative",
+    "instruction": "Liquid in glass: make the glass a lathe shell with a thickened rolled rim, transmission 1 and roughness about 0.03. Make the liquid a second mesh a little inside the glass, with transmission about 0.9 and a Volume Absorption node (colour and density) wired to the Material Output Volume socket. A slight bulge at the top gives a meniscus.",
+    "why": "The reply said the liquid absorbs more light through its thick centre than at its thin edges. Density is relative to scene scale: one script used 2.3 on a tumbler about 2 units tall, so scale it with your units.",
+    "tested_on": "claimed original. A generalised version rendered a dark amber liquid in a clear tumbler on bpy 5.3.0 (looked at, not measured)"
+  },
+  {
+    "id": "L203",
+    "stage": 7,
+    "tool": "blender",
+    "conf": "tentative",
+    "instruction": "Condensation: scatter a few dozen small squashed spheres on the glass with a seeded Random. Take the radius from the glass taper at that height, keep them to the side facing the light, vary size by a factor of four, stretch them about 1.35 times in z, and give them the glass material. One script used 80.",
+    "why": "Droplets catch the key light along one side and read as cold glass. The seed keeps the pattern stable between runs.",
+    "tested_on": "claimed original. A generalised version with 60 droplets rendered"
+  },
+  {
+    "id": "L204",
+    "stage": 7,
+    "tool": "blender",
+    "conf": "tentative",
+    "instruction": "A 1920 by 1080 Cycles still on CPU used 64 samples, adaptive threshold 0.035, indirect clamp 4.0 and denoising off. The reply reported 12 min 48 s for five scenes, then a final pass with more samples for glass, mist and metal.",
+    "why": "Indirect clamping trades a little brightness for fewer fireflies in glass. The last pass was to cut grain. A generalised 960 by 540 render at 48 samples took 9.2 s on a 8-core CPU box and was visibly grainy with denoising off, which fits the final higher-sample pass.",
+    "tested_on": "claimed 12 m 48 s for five 1080p scenes. Generalised test 9.2 s, bpy 5.3.0"
+  },
+  {
+    "id": "L205",
+    "stage": 3,
+    "tool": "blender",
+    "conf": "tentative",
+    "instruction": "Build lathe shapes (glasses, vases, cups) by writing the rings of vertices yourself and passing them to mesh.from_pydata with quad faces between rings. Build boxes with a bevel modifier of 3 segments plus a Weighted Normal modifier.",
+    "why": "No bpy.ops context is needed, so it is quick and deterministic. The bevel gives edges a small highlight.",
+    "tested_on": "claimed: one script read in full"
+  },
+  {
+    "id": "L206",
+    "stage": 7,
+    "tool": "blender",
+    "conf": "tentative",
+    "instruction": "A procedural grain without image files: Noise texture on Object coordinates, scaled by a stretch vector (for example small on x, large on y) so it streaks, through a two-stop ColorRamp into Base Color, and the same noise into a Bump node for relief.",
+    "why": "Stretching the coordinates turns blobs into grain. The same noise feeds colour and height, so the two always line up.",
+    "tested_on": "claimed: one script read. The render was not opened"
+  },
+  {
+    "id": "L207",
+    "stage": 7,
+    "tool": "blender",
+    "conf": "tentative",
+    "instruction": "Aim every camera and area light with (target - location).to_track_quat(\"-Z\", \"Y\").to_euler(). Use a warm key and a cool rim light of different colours and sizes so the glass edge reads.",
+    "why": "One helper aims everything and avoids hand-set rotation angles.",
+    "tested_on": "claimed: one script read. Light powers 570 W and 235 W were that script only"
+  },
+  {
+    "id": "L208",
+    "stage": 7,
+    "tool": "blender",
+    "conf": "contested",
+    "instruction": "Rounding edges for a render: a bevel shader keeps the mesh dimensions and cutouts, while a geometry bevel modifier gives a true silhouette. One brief used the shader on flat plates, another script used the modifier on a desk. See the appendix.",
+    "why": "The shader cannot change the outline. The modifier changes the mesh. Neither was compared on the same part.",
+    "tested_on": "claimed: two scripts read, no side-by-side"
+  },
+  {
+    "id": "L209",
+    "stage": 7,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "For a product contact sheet, give every part the same orthographic scale, a 3/4 view at the same size, and a scale bar in the unit the reader uses. Say that finish colours are approximate. A flat DXF becomes a part by extruding to the sheet thickness.",
+    "why": "Same-scale views show true relative size. The labels keep the sheet readable.",
+    "tested_on": "claimed: one request and its reply"
+  },
+  {
+    "id": "L210",
+    "stage": 9,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "If a needed tool is missing, say so and name the substitute. One run had no Blender and made its preview straight from the meshes. One brief told the agent to report an unavailable tool rather than fake the result.",
+    "why": "A fake render is worse than a labelled plain one.",
+    "tested_on": "claimed: two chats"
+  },
+  {
+    "id": "L211",
+    "stage": 4,
+    "tool": "mesh",
+    "conf": "confirmed",
+    "instruction": "A voxel model can export non-manifold vertices where two voxels touch only at an edge or a corner, and STL vertex welding makes it worse. Run a \"well-composed\" pass: for every 2 by 2 by 2 block of cells, find blocks whose filled cells or empty cells are not 6-connected, fill them, and repeat up to 32 times. Raise if it does not converge.",
+    "why": "This keeps the pixel look but makes the boundary a manifold surface. The block table is built once for all 254 codes. Reproduced on a generalised script: a block touching the body only along an edge exported as not watertight and 2 bodies. After the pass (16 cells filled) it was watertight, one body, zero new islands.",
+    "tested_on": "original claimed. Generalised script run with numpy 2.5.5, scipy 1.18.1, trimesh 5.1.1"
+  },
+  {
+    "id": "L212",
+    "stage": 4,
+    "tool": "mesh",
+    "conf": "tentative",
+    "instruction": "Keep a solid_envelope mask from before the cut features and let the topology repair fill only inside it. Raise if the repair would need to grow past the envelope, and assert exactly one 6-connected component afterwards.",
+    "why": "Repair that is free to grow can quietly close a gap or a slot the design needs.",
+    "tested_on": "claimed: one generator read"
+  },
+  {
+    "id": "L213",
+    "stage": 4,
+    "tool": "mesh",
+    "conf": "tentative",
+    "instruction": "Check vertex fans as well as edges. For each vertex, gather its incident faces and flood-fill them over face adjacency. If they do not form one connected set, two sheets touch at a point. Also assert is_winding_consistent, is_volume and one body.",
+    "why": "is_watertight looks at edges. A vertex pinch can pass it and still confuse a slicer.",
+    "tested_on": "claimed validator read from a screenshot. The same fan check ran clean on a generalised script (it did not trigger a pinch there)"
+  },
+  {
+    "id": "L214",
+    "stage": 3,
+    "tool": "mesh",
+    "conf": "tentative",
+    "instruction": "Make the voxel pitch match the print: 0.4 mm in x and y for a 0.4 mm nozzle and 0.2 mm in z for 0.2 mm layers. Make every relief a whole number of cells (0.4 mm is one xy cell or two layers), leave solid backing under a cut, and keep strokes 1.2 mm (three cells) wide.",
+    "why": "Cells then line up with extrusion lines and layers, so a cut never ends half a cell.",
+    "tested_on": "claimed: one voxel generator, 50.8 mm model, nothing printed in the chat"
+  },
+  {
+    "id": "L215",
+    "stage": 4,
+    "tool": "mesh",
+    "conf": "tentative",
+    "instruction": "Voxel overhang check, layer by layer: label connected pieces in each layer and fail if a piece has no filled cell directly below it. For new cells, take the distance transform from the layer below and fail if the largest distance is more than your bridge allowance.",
+    "why": "It finds mid-air starts with no slicer. The v1 validator allowed 1.6 mm. The v2 reply reported a largest sampled bridge of 4.0 mm, so the allowance moved or was measured another way. v2 was not opened.",
+    "tested_on": "claimed original. The generalised check found 0 islands and a 0.8 mm largest bridge"
+  },
+  {
+    "id": "L216",
+    "stage": 9,
+    "tool": "mesh",
+    "conf": "tentative",
+    "instruction": "Make the validator raise as well as print: wrong overall length to within 2e-6 mm, base not on z = 0, more than one body, new islands, bridge too long. Then write a JSON report (size, bounds, volume, triangle count, watertight, one solid, flat bottom, islands, relief depth, print settings).",
+    "why": "A gate that stops the run is read by everyone. A report line is skipped.",
+    "tested_on": "claimed: one validator read. Keys seen, values not"
+  },
+  {
+    "id": "L217",
+    "stage": 1,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "Keep STL files in millimetres. On any human-facing drawing or page, write dimensions in the unit the reader uses, with a footnote that the STL files are in millimetres (25.4 mm = 1 in).",
+    "why": "The printer and mesh tools work in mm, while many readers think in inches.",
+    "tested_on": "claimed: one document pipeline"
+  },
+  {
+    "id": "L218",
+    "stage": 9,
+    "tool": "mesh",
+    "conf": "tentative",
+    "instruction": "A closed mesh does not prove a mechanism works. For a multi-part puzzle or joint, test a removal and reassembly sequence for collisions, check there is no overlap in the assembled pose, and check each part is a valid solid.",
+    "why": "One pass misread cuts on adjacent faces and stopped at four of six parts, and the closed-edge check still passed.",
+    "tested_on": "claimed: one chat, run reported not seen"
+  },
+  {
+    "id": "L219",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "When a design copies a rounded part with bevelled bars, print the square version first. Square bars are easier to fit and print. Round bars add play and rotation. Add a clearance test plate in either case.",
+    "why": "A bevelled approximation differs from the original, so the first print is a test of the approximation.",
+    "tested_on": "claimed: one chat, not printed"
+  },
+  {
+    "id": "L220",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "Print upright with supports off where you can: a shaft stands on its base, a crosspiece on a flat ring. Give a sideways socket a pointed (teardrop) roof so it closes gradually. If a part prints flat instead, run the long pins along the layers for strength.",
+    "why": "The pointed roof stays within the overhang limit. Two print orientations were offered for the same part.",
+    "tested_on": "claimed: one toy kit, not printed in the chat"
+  },
+  {
+    "id": "L222",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "Build the joints you will use on one test plate, take a physical fit report, then change one thing at a time. A snug cup lowers the bend angle because the neck meets the opening sooner. Leave enough rim between cuts so the ball stays captured. Bend angles read from the model are digital estimates until they are printed.",
+    "why": "Fit is decided on the printer. The plate makes each change one variable. Digital angle estimates show the direction of a trade, not a printed limit. In one loop the tightest socket was the one that worked, with printed feedback. The angles themselves were not measured on the print.",
+    "tested_on": "claimed: one chat with printed feedback, angles are digital estimates. Printed on one printer (PLA, 0.4 mm nozzle)"
+  },
+  {
+    "id": "L224",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "Mock a joint in cardstock with a paper fastener before printing. For a fold of more than 90 degrees use two pins. Put a twist joint where the part needs to rotate, and a stop at the straight position for a bending joint.",
+    "why": "A cardstock mock-up previews the motion cheaply.",
+    "tested_on": "claimed: one chat"
+  },
+  {
+    "id": "L225",
+    "stage": 6,
+    "tool": "joints",
+    "conf": "tentative",
+    "instruction": "For a box lid with a printed pin hinge, a rear-mounted leaf needs a pivot offset so the lid corner clears, and a seam in front of the back wall needs a longer fixed leaf. Inset the wall about 6 mm (1/4 in) so screw holes keep enough material. Use captive hex nuts in T-slots, and test-cut the T-slot on scrap.",
+    "why": "The names (fixed leaf, wrap-around leaf, rear mount) let the brief be exact.",
+    "tested_on": "claimed: one chat, digital model only, physical cut pending"
+  },
+  {
+    "id": "L226",
+    "stage": 8,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "Printed drawings and paper templates: dashed means fold only. Draw a shelf line in dash-dot, show a see-through wall as light grey, label parts on the part (for example BASE on the flanges), and put a 1 in scale check on the page with \"print at 100 percent, Fit to Page off\".",
+    "why": "A reviewer found each of these as an assembly error. The scale check proves the print was not shrunk.",
+    "tested_on": "claimed: one drawing set, three review rounds"
+  },
+  {
+    "id": "L227",
+    "stage": 1,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "For an object that rotates, include right, left, front and back views, in addition to top, front and right. Size a swivel plate from the actual bearing, and leave a clear circle for the turn.",
+    "why": "A rotating part has a sweep that three views hide.",
+    "tested_on": "claimed: one drawing set, digital checks"
+  },
+  {
+    "id": "L228",
+    "stage": 1,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "Iterating an organic figure: keep the accepted anchors (head, face) frozen and change only the body. Do not freeze the old bed-contact surface exactly, as that blocked the fix. Judge by structure (how the body is built), not by how smooth the transitions look.",
+    "why": "The reply said the last pass cleaned transitions more than it improved the body.",
+    "tested_on": "claimed: one chat. One solid with four contact patches, all from reply text"
+  },
+  {
+    "id": "L229",
+    "stage": 1,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "Review images: crop so the whole figure shows, and keep labels off the silhouette. Keep each frozen version in the zip with its renders and comparison image.",
+    "why": "A cropped head distorts the judgement and labels hide the outline.",
+    "tested_on": "claimed: one chat"
+  },
+  {
+    "id": "L230",
+    "stage": 1,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "Sheet-metal parts: size a bent shell from the final insert (one was too shallow), allow a hanging hole on coated or anodised parts, and give a flat plaque with enclosed shapes bridges and a full-size paper proof.",
+    "why": "Each was a catch on a proposal.",
+    "tested_on": "claimed: one proposal set, prices were estimates and are not kept"
+  },
+  {
+    "id": "L231",
+    "stage": 8,
+    "tool": "slicing",
+    "conf": "tentative",
+    "instruction": "After a failed print, read the gcode (or its layer preview) for mid-air starts before blaming bed adhesion. Glue will not hold geometry that begins over empty space. Do not rerun the same gcode: get the model and fix the orientation, the supports, or the solid.",
+    "why": "One print failed twice, the second time with glue on the bed. The gcode was sliced for PLA with a 0.4 mm nozzle and already had a 5 mm brim. Up to 3 mm it printed only three narrow strips. From 3.2 mm up, new regions started over empty space, and there were no support toolpaths. A photo of the failed print agreed.",
+    "tested_on": "one failed print, inspected from its gcode and a photo"
+  },
+  {
+    "id": "L232",
+    "stage": 5,
+    "tool": "print",
+    "conf": "tentative",
+    "instruction": "Missing-material bands or thin spots mid-print can be intermittent under-extrusion, not a bad model. A temporary heat-and-push clear can look like a fix and then fail again. Print a small known-good test piece at the normal filament temperature before changing the model. If the gaps return, inspect the filament path, the hotend cooling fan (heat creep), the extruder gears, and the nozzle, in that order, rather than raising the temperature again.",
+    "why": "Two pieces of a segmented ball printed well after a heat-and-push clear. A later set on the same printer developed missing-material bands midway, and a common printer benchmark boat printed straight after showed the same kind of gaps. That is better evidence of a restriction in the filament path than of a fault in the twist geometry.",
+    "tested_on": "one printer. Two ball pieces printed well, a later set and a common printer benchmark boat showed gaps"
+  },
+  {
+    "id": "L233",
+    "stage": 1,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "On the first versions of a recognizable figure, get the silhouette right before you try to eliminate supports. A support under a cheek or a tail is cheaper than a version that no longer looks like the subject.",
+    "why": "A lessons summary put recognizability ahead of minimizing supports. Notes on one figure also accepted supports under cheeks and a tail on the early versions.",
+    "tested_on": "claimed: a lessons summary and one figure's notes"
+  },
+  {
+    "id": "L234",
+    "stage": 5,
+    "tool": "print",
+    "conf": "tentative",
+    "instruction": "For a hollow functional part (a windway, a chamber, a channel), assert in the exported solids that the path is open, that each body sits on the bed, and that the assembled parts do not interfere. Keep the first build easy to open for cleaning and adjustment.",
+    "why": "A closed mesh can still hide a blocked passage. An easy-to-open first build lets you inspect and tune the path before you commit to a sealed shape.",
+    "tested_on": "claimed: one two-piece pocket instrument, not printed"
+  },
+  {
+    "id": "L236",
+    "stage": 1,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "Before printing a many-piece mechanism, print a small fit-test plate of the pins, sockets and gauges. Then reduce part count by integrating printed fasteners and spacers into the bodies, and keep only the joints that have to move.",
+    "why": "One model went from several dozen pieces to about twenty this way, with pins, spacers and fixed wings folded into the bodies and a little glue at the fixed joins. Digital rotation checks passed. Physical fit was not tested.",
+    "tested_on": "claimed: one mechanism simplified and digitally checked, not printed"
+  },
+  {
+    "id": "L237",
+    "stage": 2,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "A browser CAD tool may display inches in the part studio and still export STL as millimetres. Export a binary STL at scale 1, in millimetres, and do not shrink the part in the slicer to hit a smaller overall size without re-checking wall thickness: scaling thins the walls.",
+    "why": "One three-part export used millimetre units at scale 1 even though the studio was shown in inches. Walls measured from the mesh were already several millimetres thick. Shrinking to a smaller overall size would have thinned them for no reason. Nothing from that export was printed in these notes.",
+    "tested_on": "one three-part export. Walls measured on the mesh, not printed"
+  },
+  {
+    "id": "L238",
+    "stage": 1,
+    "tool": "workflow",
+    "conf": "tentative",
+    "instruction": "If a standing figure tips, deepen or lengthen the contact patch rather than adding a hidden weight first. Treat a modeled tipping-angle estimate as a comparison between versions, not as a print result.",
+    "why": "One figure's later version deepened the footprint (about 70 percent) and a modeled tip estimate improved from about 9 degrees to 18 degrees. That number was not confirmed by printing.",
+    "tested_on": "claimed: one figure, not printed"
+  }
+]

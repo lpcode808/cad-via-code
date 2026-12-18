@@ -1,0 +1,10 @@
+flowchart TB
+  subgraph R1["Make and check"]
+    direction LR
+    A["1 Prompt<br/>size, units, fit"] --> B["2 Script<br/>CadQuery or<br/>Blender Python"] --> C["3 Export<br/>STL or 3MF"] --> D["4 Re-open<br/>and check the file<br/>fail: back to 2"]
+  end
+  subgraph R2["Print and learn"]
+    direction LR
+    E["5 Slice<br/>read the<br/>preview"] --> F["6 Print"] --> G["7 Measure<br/>with calipers"] --> H["8 Update<br/>the lesson,<br/>then repeat"]
+  end
+  R1 -->|"check passes"| R2

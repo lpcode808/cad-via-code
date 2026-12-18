@@ -1,0 +1,53 @@
+[
+  {
+    "iteration": "01_open_shell",
+    "path": "iterations/01_open_shell.stl",
+    "faces": 28,
+    "is_watertight": false,
+    "is_winding_consistent": false,
+    "is_volume": false,
+    "volume_mm3": null,
+    "extents_mm": [
+      40.0,
+      20.0,
+      10.0
+    ],
+    "wall_mm_estimate": null,
+    "wall_ok": false,
+    "rendered": true
+  },
+  {
+    "iteration": "02_thin_solid",
+    "path": "iterations/02_thin_solid.stl",
+    "faces": 520,
+    "is_watertight": true,
+    "is_winding_consistent": true,
+    "is_volume": true,
+    "volume_mm3": 314.97553944730015,
+    "extents_mm": [
+      40.0,
+      20.0,
+      0.4000000059604645
+    ],
+    "wall_mm_estimate": 0.4,
+    "wall_ok": false,
+    "rendered": true
+  },
+  {
+    "iteration": "03_printable",
+    "path": "iterations/03_printable.stl",
+    "faces": 528,
+    "is_watertight": true,
+    "is_winding_consistent": true,
+    "is_volume": true,
+    "volume_mm3": 3694.6533507574845,
+    "extents_mm": [
+      40.0,
+      20.0,
+      21.200000047683716
+    ],
+    "wall_mm_estimate": 2.4,
+    "wall_ok": true,
+    "rendered": true
+  }
+]

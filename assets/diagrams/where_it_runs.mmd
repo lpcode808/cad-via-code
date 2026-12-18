@@ -1,0 +1,8 @@
+flowchart TB
+  A["The model writes a script<br/>and asks for it to be run"]
+  A --> B["Cloud sandbox or agent VM<br/>someone else's machine,<br/>fresh Linux, may reset"]
+  A --> C["Your own computer<br/>your CPU, disk and installs,<br/>you approve the commands"]
+  B --> D["Same tools run in both<br/>CadQuery, trimesh, headless Blender"]
+  C --> D
+  D --> E["Files and numbers come back<br/>STL, PNG stills, check output"]
+  E --> F["Check that the tools exist<br/>before you trust the run"]

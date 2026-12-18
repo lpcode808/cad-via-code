@@ -1,0 +1,11 @@
+flowchart TD
+  A("Do you need to read or change<br/>files already on your computer?")
+  A -->|yes| L["Run a local agent<br/>on your own computer"]
+  A -->|no| B("Can your chat tool run code<br/>and give you files to download?")
+  B -->|yes| C2["Cloud chat<br/>let it run the script,<br/>download the STL"]
+  B -->|no| C3["Cloud chat<br/>ask for the script only,<br/>run it yourself"]
+  C2 -->|"the job needs many runs<br/>or many files"| L
+  C3 -->|"you keep pasting<br/>errors back"| L
+  L --> V["Every route ends the same way<br/>re-open the exported file<br/>and check it before slicing"]
+  C2 --> V
+  C3 --> V

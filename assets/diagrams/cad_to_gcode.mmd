@@ -1,0 +1,6 @@
+flowchart TB
+  A["Your Python script<br/>CadQuery or build123d"] --> B["Geometry kernel<br/>OpenCascade, exact solids"]
+  B --> C["Tessellation<br/>smooth faces become triangles"]
+  C --> D["Mesh file<br/>STL or 3MF"]
+  D --> E["Slicer<br/>layers and toolpaths"]
+  E --> F["G-code<br/>sent to the printer by a person"]
