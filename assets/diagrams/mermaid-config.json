@@ -1,0 +1,4 @@
+{"theme":"base","flowchart":{"htmlLabels":false,"wrappingWidth":320,"curve":"basis","padding":14,"nodeSpacing":40,"rankSpacing":46},
+ "themeVariables":{"fontFamily":"Arial, Helvetica, sans-serif","fontSize":"16px","background":"#0f1722",
+ "primaryColor":"#1a2433","primaryBorderColor":"#3b5a7a","primaryTextColor":"#efe9dc","lineColor":"#6f8aa8",
+ "secondaryColor":"#1a2433","tertiaryColor":"#1a2433","edgeLabelBackground":"#0f1722","textColor":"#efe9dc","nodeTextColor":"#efe9dc","clusterBkg":"#1a2433","clusterBorder":"#3b5a7a"}}

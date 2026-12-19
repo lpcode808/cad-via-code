@@ -1,0 +1,6 @@
+_site/
+__pycache__/
+*.pyc
+code/*.stl
+code/*.png
+code/*.3mf

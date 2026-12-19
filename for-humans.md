@@ -1,0 +1,116 @@
+## For humans
+
+CAD via code is a set of notes on getting an AI assistant to design a 3D-printable part by writing a script. A second script re-opens the exported file and checks it. A person decides whether to print. Each note says how sure it is and what it was tested on.
+
+![The pipeline: prompt, script, export, re-open and check, slice, print, measure, update the lesson](assets/diagrams/pipeline.svg "The whole loop. The check at step 4 sends a failing file back to step 2, and a person runs step 6.")
+
+### Start in 5 minutes
+
+1. Pick where the assistant runs. A cloud chat needs nothing installed. A local agent runs on your own computer and can use your files. The [decision flow](assets/diagrams/decision.svg) has the details.
+2. Copy a starter prompt below and fill in the part and the size.
+3. Save the script the assistant gives you. Run it, or let the agent run it.
+4. Run the check snippet on the exported file, not on the assistant's report.
+5. Go through the checklist. Slice and print only when every line passes.
+
+### Copy block 1: starter prompt for a cloud chat
+
+```text
+Make a 3D-printable part with a Python script that uses CadQuery.
+
+Part: [what it is]
+Final size: [W] x [D] x [H] mm. All units are millimetres.
+Printer: [printer], 0.4 mm nozzle, 0.2 mm layers, [PLA]. One body, no supports.
+Print orientation: [flat face down].
+
+Rules:
+- Put every dimension in one constants block at the top.
+- Export an STL named part_v1.stl.
+- Re-open part_v1.stl with trimesh and print PASS or FAIL for: watertight,
+  winding consistent, body count, size against the target, minimum z equal to 0.
+- Show the complete script in one code block every time it changes.
+- If a tool or package is missing, say so and name the substitute. Do not pretend a step ran.
+- Do not call the part printable. End with three lists: requested, verified, not verified.
+```
+
+### Copy block 2: starter prompt for a local agent
+
+```text
+Work in this folder only. Make [part] for [printer], 0.4 mm nozzle, 0.2 mm layers, [PLA].
+Final size [W] x [D] x [H] mm, one body, no supports.
+
+1. Create a virtual environment. Install cadquery, trimesh and numpy.
+   Pin the versions in requirements.txt.
+2. Write part.py with every dimension in one constants block.
+   It exports part_v1.stl next to the script.
+3. Write check.py. It opens part_v1.stl from disk, not the object in memory,
+   and prints target, measured and PASS or FAIL for: watertight, winding,
+   volume, body count, size, minimum z equal to 0.
+4. Run both scripts and paste the real output.
+5. Stop after three fix attempts and say which check still fails.
+
+Do not start a print or send anything to a printer.
+End with three lists: requested, verified, not verified.
+```
+
+### Copy block 3: headless Blender command
+
+```bash
+blender -b --factory-startup --python-exit-code 1 -P script.py -- part.stl out.png
+```
+
+`-b` runs Blender without a window. `--factory-startup` ignores your saved settings. `--python-exit-code 1` makes a Python error fail the command instead of exiting 0 (L50). Everything after `--` goes to your script as its own arguments.
+
+### Copy block 4: CadQuery export and mesh check
+
+Install once with `python -m pip install cadquery trimesh numpy`. Run it as `python export_and_check.py`. It exits with an error when a check fails. The same file is in `code/`.
+
+```python
+"""Build a part with CadQuery, export an STL, re-open the file and check the mesh.
+Install: python -m pip install cadquery trimesh numpy
+Run:     python export_and_check.py
+Units are millimetres. Edit TARGET and the part, then run again. Raises an error on any failed check."""
+import cadquery as cq
+import numpy as np
+import trimesh
+
+TARGET = (40.0, 20.0, 8.0)          # expected X, Y, Z size in mm
+TOL = 0.05                          # allowed size error in mm
+
+part = (cq.Workplane("XY").box(*TARGET, centered=(True, True, False))
+        .faces(">Z").workplane().hole(6.0))
+cq.exporters.export(part, "part.stl", tolerance=0.01, angularTolerance=0.1)
+
+mesh = trimesh.load("part.stl")      # re-open the file, not the CadQuery object
+size = mesh.extents
+checks = {
+    "watertight": bool(mesh.is_watertight),
+    "winding consistent": bool(mesh.is_winding_consistent),
+    "is a solid volume": bool(mesh.is_volume),
+    "one body": len(mesh.split(only_watertight=False)) == 1,
+    "size matches target": bool(np.allclose(size, TARGET, atol=TOL)),
+    "sits on the bed (min z = 0)": abs(mesh.bounds[0][2]) < 1e-6,
+    "volume is positive": mesh.volume > 0,
+}
+for name, ok in checks.items():
+    print(("PASS " if ok else "FAIL ") + name)
+print(f"size {size.round(2).tolist()} mm, volume {mesh.volume:.1f} mm3")
+if not all(checks.values()):
+    raise SystemExit("mesh check failed: fix the model before slicing")
+```
+
+### Copy block 5: verify before printing
+
+```text
+[ ] Re-opened the exported file and ran the checks on that (L130)
+[ ] Watertight, winding consistent, one body, volume positive (L70, L75)
+[ ] Size measured from the file and compared with the brief, in mm (L71)
+[ ] No wall or feature thinner than the nozzle (L172)
+[ ] Sliced by layer: no empty layers, nothing starting in mid-air (L74)
+[ ] Clearances taken from a printed test plate, not from the model (L77, L91)
+[ ] Looked at the geometry and the render separately (L121)
+[ ] Opened the file in the slicer and read the size it reports (L15)
+[ ] The report has three lists: requested, verified, not verified (L122)
+[ ] A person decided to print. The agent did not start the print.
+```
+
+More detail on each line is in [Verify before printing](guide/run-this-with-an-agent.md#verify-before-printing).

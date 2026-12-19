@@ -1,0 +1,12 @@
+flowchart TB
+  A["Write or edit the script"] --> B["Run it and export the mesh"]
+  B --> C["Render a still<br/>headless Blender"]
+  B --> D["Run the mesh checks<br/>trimesh"]
+  C --> E["Judge the numbers<br/>and the image"]
+  D --> E
+  E -->|"fails a check"| A
+  E -->|"passes the checks"| F["Human look and slice preview"]
+  F -->|"needs a change"| A
+  F -->|"looks right"| G["Test print"]
+  G -->|"fails on the bench"| A
+  G -->|"works"| H["Done"]

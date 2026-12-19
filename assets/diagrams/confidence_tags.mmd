@@ -1,0 +1,5 @@
+flowchart TD
+  Q["claimed<br/>a number from an assistant's reply,<br/>not from output that was seen"] -.->|"seen in tool output or measured:<br/>the flag is removed"| T
+  T["tentative<br/>one source or one project<br/>worth trying, do not rely on it"] -->|"a second source, or a measured<br/>re-run that holds"| C["confirmed<br/>two or more sources,<br/>or reproduced and measured"]
+  T -->|"another source disagrees"| X["contested<br/>the sources disagree<br/>the appendix shows both sides"]
+  C -->|"a new test disagrees"| X
