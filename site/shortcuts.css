@@ -1,0 +1,26 @@
+/* Match the reference reader's existing theme and typography. */
+#cvc-controls{display:flex;gap:6px;align-items:center}
+#cvc-controls[hidden],#cvc-pager[hidden],#cvc-pager a[hidden]{display:none}
+.cvc-button{background:var(--paper-2);color:var(--ink);border:1px solid var(--rule);border-radius:4px;font:600 .8rem var(--display);padding:7px 10px;cursor:pointer;white-space:nowrap}
+.cvc-button:hover{border-color:var(--pencil)}
+kbd{font:400 .72rem var(--mono);border:1px solid var(--rule);padding:2px 4px;border-radius:3px;color:var(--ink-2);white-space:nowrap}
+.cvc-button kbd{margin-left:4px}
+.cvc-dialog{width:min(40rem,calc(100% - 24px));max-height:min(80dvh,48rem);margin:min(12vh,100px) auto auto;padding:18px;background:var(--paper);color:var(--ink);border:1px solid var(--rule);border-radius:8px;box-shadow:0 15px 70px #0005;overflow:auto;font:400 1rem/1.4 var(--display)}
+.cvc-dialog::backdrop{background:rgba(0,0,0,.65)}
+.cvc-dialog h2{font-size:1.35rem;margin:0;padding:0;border:0}
+.cvc-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+#cvc-search{width:100%;font:inherit;background:var(--paper-2);color:var(--ink);border:1px solid var(--rule);border-radius:4px;padding:12px}
+#cvc-status{color:var(--ink-3);font-size:.82rem;margin:10px 0 6px}
+#cvc-results{max-height:min(44dvh,26rem);overflow:auto;overscroll-behavior:contain}
+.cvc-result{padding:10px 12px;display:flex;flex-direction:column;gap:3px;cursor:pointer;border-left:3px solid transparent}
+.cvc-result strong{font-weight:600;overflow-wrap:anywhere}
+.cvc-result span{font-size:.82rem;color:var(--ink-3)}
+.cvc-result[aria-selected=true],.cvc-result:hover{background:var(--paper-2);border-left-color:var(--pencil)}
+.cvc-hint{font-size:.78rem;color:var(--ink-3);margin:14px 0 0}
+.cvc-dialog dl{display:grid;grid-template-columns:auto 1fr;gap:12px 16px;margin:0}
+.cvc-dialog dt{white-space:nowrap}.cvc-dialog dd{margin:0}
+.cvc-dialog :focus-visible,.cvc-button:focus-visible,#cvc-pager a:focus-visible{outline:2px solid var(--pencil);outline-offset:3px}
+#cvc-pager{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;padding:16px 0;font:600 .9rem var(--display);border-top:1px solid var(--rule-soft)}
+main [id]{scroll-margin-top:9rem}
+main .lesson:target{background:var(--paper-2);outline:1px solid var(--rule);outline-offset:5px}
+@media(max-width:560px){header.top .wrap{gap:8px 12px}header.top nav{flex-basis:100%;order:3}#cvc-controls .cvc-button kbd{display:none}.cvc-dialog{margin:12px auto auto;max-height:calc(100dvh - 24px)}main [id]{scroll-margin-top:14rem}}

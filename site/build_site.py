@@ -114,15 +114,38 @@ TITLE_SUFFIX = ' (preview)' if PREVIEW else ''
 BANNER = '<div class="banner">PREVIEW ONLY. Not published. The repository has not been created yet.</div>' if PREVIEW else ''
 FOOTER = ('CAD via code, preview build. Code MIT, text CC BY 4.0, see <a href="{r}license.html">Licence</a>.' if PREVIEW else 'CAD via code. Code MIT, text CC BY 4.0: see <a href="{r}license.html">Licence</a>.')
 PIP_NOTE = '<div class="note"><strong>One printer.</strong> The print-in-place and clearance numbers in these notes come from one printer (PLA, 0.4 mm nozzle). All of them are tentative or contested. Use them as a starting point for your own test plate, not as a rule.</div>'
+PAGE_ENTRIES = {}
+SHORTCUT_DIALOGS = """<dialog id="cvc-palette" class="cvc-dialog" aria-labelledby="cvc-palette-title">
+<div class="cvc-dialog-head"><h2 id="cvc-palette-title">Find a page or lesson</h2><button class="cvc-button" type="button" data-close>Close <kbd>Esc</kbd></button></div>
+<input id="cvc-search" type="search" role="combobox" aria-label="Search pages and lessons" aria-controls="cvc-results" aria-expanded="false" aria-autocomplete="list" autocomplete="off" placeholder="Search titles, lesson IDs, tools, keywords…">
+<p id="cvc-status" role="status" aria-live="polite"></p><div id="cvc-results" role="listbox" aria-label="Search results"></div>
+<p class="cvc-hint"><kbd>↑</kbd> <kbd>↓</kbd> select · <kbd>Enter</kbd> open · <kbd>Esc</kbd> close</p></dialog>
+<dialog id="cvc-help" class="cvc-dialog" aria-labelledby="cvc-help-title">
+<div class="cvc-dialog-head"><h2 id="cvc-help-title">Keyboard shortcuts</h2><button class="cvc-button" type="button" data-close>Close <kbd>Esc</kbd></button></div>
+<dl><dt><kbd>Ctrl/⌘ K</kbd> or <kbd>/</kbd></dt><dd>Find a page or lesson</dd>
+<dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Select a search result</dd><dt><kbd>Enter</kbd></dt><dd>Open the selected result</dd>
+<dt><kbd>Esc</kbd></dt><dd>Close the active dialog</dd><dt><kbd>J</kbd> or <kbd>→</kbd></dt><dd>Next page in guide order</dd>
+<dt><kbd>K</kbd> or <kbd>←</kbd></dt><dd>Previous page in guide order</dd>
+<dt><kbd>?</kbd> or <kbd>Ctrl/⌘ /</kbd></dt><dd>Show this help</dd></dl>
+<p class="cvc-hint">Search and Shortcuts also work by touch. Page keys leave editable fields, links, and buttons alone.</p></dialog>"""
+
 def page(path, title, body, depth=0, desc='Notes on getting AI agents to design real, printable parts by writing code.'):
     r = rel(depth)
+    headings = []
+    for anchor, heading in re.findall(r'<h[23] id="([^"]+)">(.*?)</h[23]>', body, re.S):
+        label = html.unescape(re.sub(r'<[^>]+>', '', heading)).strip()
+        if label:
+            headings.append({'path': path + '#' + anchor, 'title': label, 'context': title + ' · section'})
+    lede = re.search(r'<p class="lede">(.*?)</p>', body, re.S)
+    detail = html.unescape(re.sub(r'<[^>]+>', '', lede.group(1))) if lede else ''
+    PAGE_ENTRIES[path] = ({'path': path, 'title': title, 'context': 'Page', 'detail': detail}, headings)
     footer_html = FOOTER.replace('{r}', r)
     nav = ''.join(f'<a href="{r}{h}">{t}</a>' for h, t in [('index.html#for-humans','For humans'),('index.html#under-the-hood','Under the hood'),('index.html#guide','Guide'),('index.html#tools','Tools'),('recipes.html','Recipes'),('diagrams.html','Diagrams'),('visuals.html','Visuals'),('guide/run-this-with-an-agent.html','Run with an agent'),('prompts.html','Prompts'),('appendix.html','Appendix'),('examples.html','Examples'),('contributing.html','Contributing'),('caution.html','Caution'),('license.html','Licence')])
-    doc = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">{ROBOTS}<title>{html.escape(title)} | CAD via code{TITLE_SUFFIX}</title><meta name="description" content="{html.escape(desc)}">{JS}<style>{CSS}</style></head><body>
+    doc = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">{ROBOTS}<title>{html.escape(title)} | CAD via code{TITLE_SUFFIX}</title><meta name="description" content="{html.escape(desc)}">{JS}<style>{CSS}</style><link rel="stylesheet" href="{r}shortcuts.css"></head><body data-page="{path}">
 {BANNER}
-<header class="top"><div class="wrap"><a class="brand" href="{r}index.html">CAD via code</a><nav>{nav}</nav><button class="theme" id="theme" type="button">Light / dark</button></div></header>
+<header class="top"><div class="wrap"><a class="brand" href="{r}index.html">CAD via code</a><nav>{nav}</nav><div id="cvc-controls" hidden><button class="cvc-button" id="cvc-open-search" type="button">Search <kbd>/</kbd></button><button class="cvc-button" id="cvc-open-help" type="button">Shortcuts <kbd>?</kbd></button></div><button class="theme" id="theme" type="button">Light / dark</button></div></header>
 <main><div class="wrap">{body}</div></main>
-<footer><div class="wrap">{footer_html}</div></footer>{COPY}{TOGGLE}</body></html>"""
+<footer><div class="wrap"><nav id="cvc-pager" aria-label="Adjacent pages" hidden><a id="cvc-prev" hidden></a><a id="cvc-next" hidden></a></nav>{footer_html}</div></footer>{SHORTCUT_DIALOGS}{COPY}{TOGGLE}<script src="{r}navigation-index.js"></script><script src="{r}shortcuts.js"></script></body></html>"""
     p = OUT / path; p.parent.mkdir(parents=True, exist_ok=True); p.write_text(doc)
 
 def counts(ls):
@@ -157,6 +180,7 @@ def hood_full_page(h):
     return ''.join(out)
 
 def build():
+    PAGE_ENTRIES.clear()
     if OUT.exists(): shutil.rmtree(OUT)
     OUT.mkdir()
     pit = sum(is_pitfall(l) for l in LESSONS)
@@ -253,6 +277,21 @@ def build():
 <p>Many numbers here are software checks, or were taken from an assistant's reply without seeing the tool output. Those are marked <span class="tag claimed">claimed</span>. In these notes a person always pressed Start on a printer; an agent never did.</p>""")
     page('license.html', 'Licence', """<h1>Licence</h1><h2>Code</h2><p>MIT, copyright 2026 cad-via-code contributors. See <code>LICENSE</code> in the repository.</p><h2>Text</h2><p>CC BY 4.0, copyright 2026 cad-via-code contributors. This covers the guide, tools, recipes, appendix, examples, prompts and <code>lessons.json</code>. See <code>LICENSE-content</code> in the repository.</p>
 <h2>Credits</h2><p>No third-party designs or models are redistributed. Tool names (build123d, CadQuery, OpenSCAD, Blender, trimesh, Manifold, Orca) belong to their projects.</p>""")
+    # Search index is generated from the same source as the static pages.
+    order = ['index.html', 'under-the-hood.html'] + [f'guide/{stage_file(n)}' for n in STAGES] + [f'tools/{t}.html' for t in TOOLS] + ['recipes.html', 'diagrams.html', 'visuals.html', 'guide/run-this-with-an-agent.html', 'prompts.html', 'appendix.html', 'examples.html', 'contributing.html', 'caution.html', 'license.html']
+    assert set(order) == set(PAGE_ENTRIES), 'Update navigation order when adding a page'
+    pages = [PAGE_ENTRIES[path][0] for path in order]
+    entries = pages + [h for path in order for h in PAGE_ENTRIES[path][1]]
+    for lesson in LESSONS:
+        stage = lesson['stage']
+        entries.append({'path': f'guide/{stage_file(stage)}#{lesson["id"]}',
+                        'id': lesson['id'], 'title': lesson['id'] + ' · ' + lesson['instruction'],
+                        'context': f'Stage {stage}: {STAGES[stage]} · {TOOLS[lesson["tool"]]} · {lesson["conf"]}',
+                        'detail': lesson['why'] + ' ' + lesson['tested_on']})
+    (OUT / 'navigation-index.js').write_text('window.cvcNavigation = ' + json.dumps({'pages': pages, 'entries': entries}, ensure_ascii=True) + ';\n')
+    for name in ('shortcuts.js', 'shortcuts.css'):
+        shutil.copy(HERE / name, OUT / name)
     print(f'built {len(list(OUT.rglob("*.html")))} pages; {len(LESSONS)} lessons; {pit} pitfalls, {len(LESSONS)-pit} lessons')
 
 if __name__ == '__main__': build()
+
