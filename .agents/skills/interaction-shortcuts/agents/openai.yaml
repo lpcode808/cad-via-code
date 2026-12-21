@@ -1,0 +1,7 @@
+interface:
+  display_name: "Interaction Shortcuts"
+  short_description: "Keyboard-first navigation patterns"
+  default_prompt: "Use $interaction-shortcuts to add a keyboard-first navigation layer to this website."
+
+policy:
+  allow_implicit_invocation: true
