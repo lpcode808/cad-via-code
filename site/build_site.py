@@ -64,7 +64,7 @@ def rel(depth): return '../' * depth
 
 CSS = """
 :root{color-scheme:dark;--paper:oklch(.2 .025 255);--paper-2:oklch(.245 .028 255);--paper-3:oklch(.31 .03 255);--ink:oklch(.93 .02 85);--ink-2:oklch(.81 .02 85);--ink-3:oklch(.67 .02 85);--rule:oklch(.43 .04 240);--rule-soft:oklch(.31 .03 240);--pencil:oklch(.7 .16 32);--ok:oklch(.75 .13 150);--maybe:oklch(.8 .12 85);--clash:oklch(.7 .16 32);
---display:"Bricolage Grotesque","Arial Narrow",system-ui,sans-serif;--body:"Literata",Georgia,serif;--mono:"Courier Prime","Courier New",monospace;--gutter:clamp(16px,4vw,56px)}
+--display:"Bricolage Grotesque","Arial Narrow",system-ui,sans-serif;--body:"Source Serif 4",Georgia,serif;--mono:"Courier Prime","Courier New",monospace;--gutter:clamp(16px,4vw,56px)}
 :root[data-theme=light]{color-scheme:light;--paper:oklch(.965 .018 85);--paper-2:oklch(.93 .025 85);--paper-3:oklch(.89 .03 85);--ink:oklch(.24 .03 255);--ink-2:oklch(.42 .03 255);--ink-3:oklch(.53 .025 255);--rule:oklch(.8 .045 235);--rule-soft:oklch(.88 .03 235);--pencil:oklch(.56 .18 28);--ok:oklch(.45 .13 150);--maybe:oklch(.5 .12 70);--clash:oklch(.5 .18 28)}
 img{max-width:100%;height:auto;border-radius:4px}
 *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:400 1.0625rem/1.6 var(--body);overflow-x:clip}
@@ -141,7 +141,7 @@ def page(path, title, body, depth=0, desc='Notes on getting AI agents to design 
     PAGE_ENTRIES[path] = ({'path': path, 'title': title, 'context': 'Page', 'detail': detail}, headings)
     footer_html = FOOTER.replace('{r}', r)
     nav = ''.join(f'<a href="{r}{h}">{t}</a>' for h, t in [('index.html#for-humans','For humans'),('index.html#under-the-hood','Under the hood'),('index.html#guide','Guide'),('index.html#tools','Tools'),('recipes.html','Recipes'),('diagrams.html','Diagrams'),('visuals.html','Visuals'),('guide/run-this-with-an-agent.html','Run with an agent'),('prompts.html','Prompts'),('appendix.html','Appendix'),('examples.html','Examples'),('contributing.html','Contributing'),('caution.html','Caution'),('license.html','Licence')])
-    doc = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">{ROBOTS}<title>{html.escape(title)} | CAD via code{TITLE_SUFFIX}</title><meta name="description" content="{html.escape(desc)}">{JS}<style>{CSS}</style><link rel="stylesheet" href="{r}shortcuts.css"></head><body data-page="{path}">
+    doc = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">{ROBOTS}<title>{html.escape(title)} | CAD via code{TITLE_SUFFIX}</title><meta name="description" content="{html.escape(desc)}">{JS}<link rel="preload" href="{r}fonts/source-serif-4-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="{r}fonts/fonts.css"><style>{CSS}</style><link rel="stylesheet" href="{r}shortcuts.css"></head><body data-page="{path}">
 {BANNER}
 <header class="top"><div class="wrap"><a class="brand" href="{r}index.html">CAD via code</a><nav>{nav}</nav><div id="cvc-controls" hidden><button class="cvc-button" id="cvc-open-search" type="button">Search <kbd>/</kbd></button><button class="cvc-button" id="cvc-open-help" type="button">Shortcuts <kbd>?</kbd></button></div><button class="theme" id="theme" type="button">Light / dark</button></div></header>
 <main><div class="wrap">{body}</div></main>
@@ -276,6 +276,7 @@ def build():
 <p>These notes were written by people and agents working in one set of sandboxes, on a small number of printers. Do not paste the whole guide into an agent's standing instructions. Give it the short prompt and look up a lesson when something breaks.</p>
 <p>Many numbers here are software checks, or were taken from an assistant's reply without seeing the tool output. Those are marked <span class="tag claimed">claimed</span>. In these notes a person always pressed Start on a printer; an agent never did.</p>""")
     page('license.html', 'Licence', """<h1>Licence</h1><h2>Code</h2><p>MIT, copyright 2026 cad-via-code contributors. See <code>LICENSE</code> in the repository.</p><h2>Text</h2><p>CC BY 4.0, copyright 2026 cad-via-code contributors. This covers the guide, tools, recipes, appendix, examples, prompts and <code>lessons.json</code>. See <code>LICENSE-content</code> in the repository.</p>
+<h2>Font</h2><p>Body text is set in Source Serif 4, copyright Adobe, under the <a href="fonts/OFL.txt">SIL Open Font License 1.1</a>.</p>
 <h2>Credits</h2><p>No third-party designs or models are redistributed. Tool names (build123d, CadQuery, OpenSCAD, Blender, trimesh, Manifold, Orca) belong to their projects.</p>""")
     # Search index is generated from the same source as the static pages.
     order = ['index.html', 'under-the-hood.html'] + [f'guide/{stage_file(n)}' for n in STAGES] + [f'tools/{t}.html' for t in TOOLS] + ['recipes.html', 'diagrams.html', 'visuals.html', 'guide/run-this-with-an-agent.html', 'prompts.html', 'appendix.html', 'examples.html', 'contributing.html', 'caution.html', 'license.html']
@@ -289,6 +290,7 @@ def build():
                         'context': f'Stage {stage}: {STAGES[stage]} · {TOOLS[lesson["tool"]]} · {lesson["conf"]}',
                         'detail': lesson['why'] + ' ' + lesson['tested_on']})
     (OUT / 'navigation-index.js').write_text('window.cvcNavigation = ' + json.dumps({'pages': pages, 'entries': entries}, ensure_ascii=True) + ';\n')
+    shutil.copytree(HERE / 'fonts', OUT / 'fonts')
     for name in ('shortcuts.js', 'shortcuts.css'):
         shutil.copy(HERE / name, OUT / name)
     print(f'built {len(list(OUT.rglob("*.html")))} pages; {len(LESSONS)} lessons; {pit} pitfalls, {len(LESSONS)-pit} lessons')
