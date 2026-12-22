@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 330" width="480" height="330" font-family="Arial, Helvetica, sans-serif"><defs><marker id="ab4bdc9" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b4bdc9"/></marker><marker id="ae2bd62" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e2bd62"/></marker><marker id="af0806a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f0806a"/></marker><marker id="a7fcf98" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7fcf98"/></marker></defs><rect width="480" height="330" fill="#0f1722"/><line x1="240" y1="14" x2="240" y2="244" stroke="#3b5a7a" stroke-width="1"/>
+<circle cx="78.81" cy="24" r="10" fill="none" stroke="#7fcf98" stroke-width="1.8" /><path d="M73.81,24 l3.6,4 l7,-8" fill="none" stroke="#7fcf98" stroke-width="2.2" stroke-linejoin="round" /><text x="131" y="30" font-size="17" fill="#efe9dc" text-anchor="middle" font-weight="700">V profile</text>
+<polygon points="94,86 146,86 180,142 146,198 94,198 60,142" fill="#6b4a2f" stroke="#e3b27a" stroke-width="1.5" stroke-linejoin="round" />
+<polygon points="85,86 51,142 85,198 22,198 22,86" fill="#2c4460" stroke="#9dbbd8" stroke-width="1.5" stroke-linejoin="round" />
+<polygon points="155,86 189,142 155,198 218,198 218,86" fill="#2c4460" stroke="#9dbbd8" stroke-width="1.5" stroke-linejoin="round" />
+<circle cx="169" cy="100" r="10" fill="#e2bd62" stroke="#0f1722" stroke-width="1" /><text x="169" y="105.5" font-size="15" fill="#0f1722" text-anchor="middle" font-weight="700">1</text>
+<circle cx="180" cy="142" r="10" fill="#e2bd62" stroke="#0f1722" stroke-width="1" /><text x="180" y="147.5" font-size="15" fill="#0f1722" text-anchor="middle" font-weight="700">2</text>
+<circle cx="71" cy="184" r="10" fill="#e2bd62" stroke="#0f1722" stroke-width="1" /><text x="71" y="189.5" font-size="15" fill="#0f1722" text-anchor="middle" font-weight="700">3</text>
+<circle cx="311.59" cy="24" r="10" fill="none" stroke="#f0806a" stroke-width="1.8" /><path d="M307.09,19.5 l9,9 M316.09,19.5 l-9,9" fill="none" stroke="#f0806a" stroke-width="2.2" stroke-linejoin="round" /><text x="371" y="30" font-size="17" fill="#efe9dc" text-anchor="middle" font-weight="700">Square lip</text>
+<polygon points="332,86 388,86 388,120 418,120 418,164 388,164 388,198 332,198 332,164 302,164 302,120 332,120" fill="#6b4a2f" stroke="#e3b27a" stroke-width="1.5" stroke-linejoin="round" />
+<polygon points="323,86 323,111 293,111 293,173 323,173 323,198 262,198 262,86" fill="#2c4460" stroke="#9dbbd8" stroke-width="1.5" stroke-linejoin="round" />
+<line x1="323" y1="111" x2="293" y2="111" stroke="#f0806a" stroke-width="4"/>
+<line x1="332" y1="164" x2="302" y2="164" stroke="#f0806a" stroke-width="4"/>
+<polygon points="397,86 397,111 427,111 427,173 397,173 397,198 458,198 458,86" fill="#2c4460" stroke="#9dbbd8" stroke-width="1.5" stroke-linejoin="round" />
+<line x1="397" y1="111" x2="427" y2="111" stroke="#f0806a" stroke-width="4"/>
+<line x1="388" y1="164" x2="418" y2="164" stroke="#f0806a" stroke-width="4"/>
+<text x="120" y="230" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">Sloped faces print</text>
+<text x="360" y="230" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">Leaves flat ceilings</text>
+<line x1="14" y1="252" x2="466" y2="252" stroke="#3b5a7a" stroke-width="1"/>
+<text x="20" y="278" font-size="16" fill="#efe9dc" text-anchor="start" font-weight="400">1  A gap everywhere</text>
+<text x="240" y="278" font-size="16" fill="#efe9dc" text-anchor="start" font-weight="400">2  The exit is blocked</text>
+<text x="20" y="304" font-size="16" fill="#efe9dc" text-anchor="start" font-weight="400">3  The gap can print: every face over it within the limit</text></svg>

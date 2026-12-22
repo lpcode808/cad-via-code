@@ -17,6 +17,8 @@ STAGES = {1:'Plan the part',2:'Pick the tools',3:'Model the solid',4:'Check the 
 TOOLS = {'workflow':'Agent workflow','build123d':'build123d','cadquery':'CadQuery','scad':'OpenSCAD','blender':'Headless Blender','mesh':'trimesh and Manifold','print':'Print rules','joints':'Print-in-place joints','slicing':'Slicing (Orca, Creality CLI)','3mf':'Multi-colour 3MF and SVG extrude'}
 LESSONS = json.load(open(DRAFT / 'lessons.json'))
 BYID = {l['id']: l for l in LESSONS}
+FIGURES = {f['lesson']: f for f in json.loads((DRAFT / 'assets/figures/figures.json').read_text())}   # drawn by render_figures.py
+assert set(FIGURES) <= set(BYID), 'figures.json names a lesson that does not exist'
 
 def strip_ptr(t): return t   # draft/ carries no internal pointers
 
@@ -46,7 +48,11 @@ def figure(body):
     def one(m):
         alt, src, title = m.group(1), m.group(2), m.group(3)
         cap = f'<figcaption>{title}</figcaption>' if title else ''
-        return f'<figure><a href="{src}"><img src="{src}" alt="{alt}" loading="lazy"></a>{cap}</figure>'
+        img = f'<img src="{src}" alt="{alt}" loading="lazy">'
+        tall = re.sub(r'\.svg$', '_tall.svg', src)    # wide diagrams have a tall twin that stays readable on a phone
+        if tall != src and (DRAFT / 'assets/diagrams' / tall.rsplit('/', 1)[-1]).exists():
+            img = f'<picture><source media="(max-width:560px)" srcset="{tall}">{img}</picture>'
+        return f'<figure><a href="{src}">{img}</a>{cap}</figure>'
     body = re.sub(r'<p><img alt="([^"]*)" src="([^"]*)"(?: title="([^"]*)")? ?/?></p>', one, body)
     return body
 def md(text, linkify=True):
@@ -96,7 +102,7 @@ main{overflow-wrap:break-word}@media(max-width:560px){main table{display:block;o
 footer{border-top:2px solid var(--rule-soft);padding:24px 0 48px;color:var(--ink-3);font-size:.9rem}
 .note{border:1px dashed var(--pencil);padding:10px 14px;border-radius:4px;margin:16px 0;max-width:70ch;font-size:.95rem}
 figure{margin:20px 0;padding:0}figure a{display:block;line-height:0}figure img{display:block;width:100%;max-width:100%;border:1px solid var(--rule-soft);border-radius:6px;background:#0f1722}figcaption{font-size:.88rem;color:var(--ink-3);margin-top:8px;max-width:70ch}
-.diagram-narrow figure{max-width:30rem}
+figcaption a{display:inline;line-height:inherit}.diagram-narrow figure{max-width:30rem}.lesson-fig{max-width:30rem;margin:12px 0 6px}.fig-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,22rem),1fr));gap:18px 22px;align-items:start}.fig-grid .lesson-fig{margin:0}
 .codeblock{position:relative;margin:14px 0}.codeblock pre{margin:0;padding-right:84px;white-space:pre-wrap;word-break:break-word}
 .codeblock button.copy{position:absolute;top:8px;right:8px;background:var(--paper-3);color:var(--ink);border:1px solid var(--rule);border-radius:3px;font:600 .72rem var(--display);padding:4px 10px;cursor:pointer}
 .codeblock button.copy:hover{border-color:var(--pencil)}.codeblock button.copy.done{color:var(--ok);border-color:var(--ok)}
@@ -153,11 +159,24 @@ def counts(ls):
     c = collections.Counter(l['conf'] for l in ls)
     return f'<div class="counts"><span class="tag confirmed">{c["confirmed"]} confirmed</span><span class="tag tentative">{c["tentative"]} tentative</span><span class="tag contested">{c["contested"]} contested</span></div>'
 
+def lesson_figure(i, depth, link=False):
+    if i not in FIGURES: return ''
+    g = FIGURES[i]; src = f'{rel(depth)}assets/figures/{g["file"]}.svg'
+    where = f' {lesson_link(i, depth)}.' if link else ''
+    return (f'<figure class="lesson-fig"><a href="{src}"><img src="{src}" alt="{html.escape(g["alt"])}" loading="lazy"></a>'
+            f'<figcaption>Illustration. {html.escape(g["caption"], quote=False)}{where}</figcaption></figure>')
+def figure_gallery():
+    out = ['<h2 id="lesson-figures">Lesson figures</h2><p>These sit next to the notes they explain. They are drawings, not photos or renders, and none shows a printed part. Follow the number to read the note and how sure it is.</p>']
+    for n, name in STAGES.items():
+        ids = [l['id'] for l in LESSONS if l['stage'] == n and l['id'] in FIGURES]
+        if ids: out.append(f'<h3 id="figures-stage-{n}">{n}. {html.escape(name)}</h3><div class="fig-grid">' + ''.join(lesson_figure(i, 0, True) for i in ids) + '</div>')
+    return ''.join(out)
+
 def lesson_html(l, depth, show_stage=False):
     claimed = '<span class="tag claimed" title="a number in this lesson comes from the assistant\'s text, not from output that was seen">claimed</span> ' if 'claimed' in l['tested_on'].lower() else ''
     where = f' <span class="meta">(Stage {l["stage"]})</span>' if show_stage else ''
     return (f'<div class="lesson {l["conf"]}" id="{l["id"]}"><p class="ins">{esc(strip_ptr(l["instruction"]))} <span class="tag {l["conf"]}">{l["conf"]}</span> {claimed}'
-            f'<a class="id" href="#{l["id"]}">{l["id"]}</a>{where}</p><p class="why">{esc(strip_ptr(l["why"]))}</p><p class="tested">Tested on: {esc(strip_ptr(l["tested_on"]))}.</p></div>')
+            f'<a class="id" href="#{l["id"]}">{l["id"]}</a>{where}</p><p class="why">{esc(strip_ptr(l["why"]))}</p><p class="tested">Tested on: {esc(strip_ptr(l["tested_on"]))}.</p>{lesson_figure(l["id"], depth)}</div>')
 
 def hood_sections(src):
     """Split under-the-hood.md into [(title, teaser_md, full_md)] at its '## ' headings."""
@@ -245,7 +264,7 @@ def build():
 <h2 id="credits">Credits and licence</h2><p>Code is MIT and text is CC BY 4.0. See <a href="license.html">Licence</a>. Repository: <a href="https://github.com/lpcode808/cad-via-code">github.com/lpcode808/cad-via-code</a>. Site: <a href="https://lpcode808.github.io/cad-via-code/">lpcode808.github.io/cad-via-code</a>.</p>"""
     page('index.html', 'Home', home)
     # ---- markdown pages ----
-    def mdpage(src, path, title, intro='', drop_source_col=False, note='', hood=False):
+    def mdpage(src, path, title, intro='', drop_source_col=False, note='', hood=False, extra=''):
         t = (DRAFT / src).read_text()
         t = re.sub(r'^# .*\n', '', t, count=1)
         t = re.sub(r'^_?\(?[Dd]raft[^\n]*\n', '', t, flags=re.M) if src.endswith('appendix.md') else t
@@ -255,6 +274,7 @@ def build():
         t = t.replace('<!--more-->', '')
         h = md(t)
         if hood: h = hood_full_page(h)
+        h += extra
         d = path.count('/')
         h = re.sub(r'href="(?:\.\./)*#', 'href="#', h)
         if d == 1: h = h.replace('href="guide/', 'href="')
@@ -264,7 +284,7 @@ def build():
         page(path, title, f'<h1>{title}</h1>{intro}{note}{toc}{h}', d)
     mdpage('recipes.md', 'recipes.html', 'Recipes', '<p class="lede">Commands that ran, and the error next to its fix.</p>')
     mdpage('appendix.md', 'appendix.html', 'Appendix', '<p class="lede">Cost and time data points, and where the notes disagree.</p>')
-    mdpage('diagrams.md', 'diagrams.html', 'Diagrams', '<p class="lede">The pipeline, cloud or local, the clearance loop and the confidence tags.</p>')
+    mdpage('diagrams.md', 'diagrams.html', 'Diagrams', '<p class="lede">The pipeline, cloud or local, the clearance loop, the confidence tags and a figure for each lesson that needs one.</p>', extra=figure_gallery())
     mdpage('visuals.md', 'visuals.html', 'Visuals', '<p class="lede">Renders and a mesh check, all made on one box from the scripts in code/.</p>')
     mdpage('under-the-hood.md', 'under-the-hood.html', 'Under the hood', '<p class="lede">What happens between a prompt and a printable file, with real code and real output.</p>', hood=True)
     mdpage('EXAMPLES.md', 'examples.html', 'Examples')

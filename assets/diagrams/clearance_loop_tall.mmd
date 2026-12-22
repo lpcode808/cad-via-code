@@ -1,0 +1,9 @@
+flowchart TB
+  subgraph R1["1 Find the gap"]
+    A["Print a clearance plate<br/>gaps 0.30, 0.40, 0.50, 0.60 mm"] --> B["Find the gap that moves<br/>freely and does not rattle"] --> C["Write it into the script<br/>as one named constant"]
+  end
+  subgraph R2["2 Tune the body: repeat until it fits"]
+    D["Freeze the gaps, do not<br/>edit them while tuning"] --> E["Change only the body<br/>size, shape, wall thickness"] --> F["Re-export, re-open, check<br/>the mesh, print, test the fit"]
+  end
+  R3["3 Fits: record a tentative lesson<br/>with the printer and the material.<br/>The gap itself is wrong: go back to 1."]
+  R1 --> R2 --> R3

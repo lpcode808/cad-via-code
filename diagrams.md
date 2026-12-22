@@ -1,6 +1,8 @@
 # Diagrams
 
-Four diagrams. Each is a Mermaid file in `assets/diagrams/` and a rendered SVG next to it. The SVGs are committed, so reading this page needs no network. To change one, edit the `.mmd` file and run `python3 site/render_diagrams.py`.
+The first four are flow diagrams. Each is a Mermaid file in `assets/diagrams/` and a rendered SVG next to it. Wide ones have a `_tall` version for phones. To change one, edit the `.mmd` file and run `python3 site/render_diagrams.py`.
+
+The [lesson figures](assets/figures/) are drawn by `python3 site/render_figures.py`. `assets/figures/figures.json` links each one to its note. All the SVGs are committed, so reading this page needs no network.
 
 ## The pipeline
 

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 282" width="480" height="282" font-family="Arial, Helvetica, sans-serif"><defs><marker id="ab4bdc9" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b4bdc9"/></marker><marker id="ae2bd62" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e2bd62"/></marker><marker id="af0806a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f0806a"/></marker><marker id="a7fcf98" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7fcf98"/></marker></defs><rect width="480" height="282" fill="#0f1722"/><line x1="240" y1="14" x2="240" y2="268" stroke="#3b5a7a" stroke-width="1"/>
+<circle cx="71.59" cy="24" r="10" fill="none" stroke="#7fcf98" stroke-width="1.8" /><path d="M66.59,24 l3.6,4 l7,-8" fill="none" stroke="#7fcf98" stroke-width="2.2" stroke-linejoin="round" /><text x="131" y="30" font-size="17" fill="#efe9dc" text-anchor="middle" font-weight="700">Tip shows</text>
+<rect x="50" y="64" width="140" height="26" rx="0" fill="#6b4a2f" stroke="#e3b27a" stroke-width="1.5" />
+<rect x="50" y="90" width="140" height="118" rx="0" fill="#2c4460" stroke="#9dbbd8" stroke-width="1.5" />
+<rect x="111" y="90" width="18" height="104" rx="0" fill="#0f1722" stroke="none" stroke-width="0" />
+<rect x="94" y="152" width="96" height="42" rx="0" fill="#0f1722" stroke="#e2bd62" stroke-width="2" stroke-dasharray="5 4"/>
+<polygon points="100,54 140,54 140,64 127,64 127,174 120,182 113,174 113,64 100,64" fill="#c9d2dc" stroke="#0f1722" stroke-width="1" stroke-linejoin="round" />
+<path d="M113,70 l14,5" stroke="#6d7a88" stroke-width="1.4"/>
+<path d="M113,79 l14,5" stroke="#6d7a88" stroke-width="1.4"/>
+<path d="M113,88 l14,5" stroke="#6d7a88" stroke-width="1.4"/>
+<path d="M113,97 l14,5" stroke="#6d7a88" stroke-width="1.4"/>
+<path d="M113,106 l14,5" stroke="#6d7a88" stroke-width="1.4"/>
+<path d="M113,115 l14,5" stroke="#6d7a88" stroke-width="1.4"/>
+<path d="M113,124 l14,5" stroke="#6d7a88" stroke-width="1.4"/>
+<path d="M113,133 l14,5" stroke="#6d7a88" stroke-width="1.4"/>
+<path d="M113,142 l14,5" stroke="#6d7a88" stroke-width="1.4"/>
+<path d="M113,151 l14,5" stroke="#6d7a88" stroke-width="1.4"/>
+<path d="M113,160 l14,5" stroke="#6d7a88" stroke-width="1.4"/>
+<text x="159" y="179" font-size="15" fill="#e2bd62" text-anchor="middle" font-weight="400">window</text>
+<text x="80" y="83" font-size="15" fill="#efe9dc" text-anchor="middle" font-weight="400">panel</text>
+<text x="120" y="236" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">Past the window edge:</text><text x="120" y="256" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">long enough</text>
+<circle cx="294.59" cy="24" r="10" fill="none" stroke="#f0806a" stroke-width="1.8" /><path d="M290.09,19.5 l9,9 M299.09,19.5 l-9,9" fill="none" stroke="#f0806a" stroke-width="2.2" stroke-linejoin="round" /><text x="371" y="30" font-size="17" fill="#efe9dc" text-anchor="middle" font-weight="700">Nothing shows</text>
+<rect x="290" y="64" width="140" height="26" rx="0" fill="#6b4a2f" stroke="#e3b27a" stroke-width="1.5" />
+<rect x="290" y="90" width="140" height="118" rx="0" fill="#2c4460" stroke="#9dbbd8" stroke-width="1.5" />
+<rect x="351" y="90" width="18" height="104" rx="0" fill="#0f1722" stroke="none" stroke-width="0" />
+<rect x="334" y="152" width="96" height="42" rx="0" fill="#0f1722" stroke="#e2bd62" stroke-width="2" stroke-dasharray="5 4"/>
+<polygon points="340,54 380,54 380,64 367,64 367,120 360,128 353,120 353,64 340,64" fill="#c9d2dc" stroke="#0f1722" stroke-width="1" stroke-linejoin="round" />
+<path d="M353,70 l14,5" stroke="#6d7a88" stroke-width="1.4"/>
+<path d="M353,79 l14,5" stroke="#6d7a88" stroke-width="1.4"/>
+<path d="M353,88 l14,5" stroke="#6d7a88" stroke-width="1.4"/>
+<path d="M353,97 l14,5" stroke="#6d7a88" stroke-width="1.4"/>
+<path d="M353,106 l14,5" stroke="#6d7a88" stroke-width="1.4"/>
+<text x="399" y="179" font-size="15" fill="#e2bd62" text-anchor="middle" font-weight="400">window</text>
+<text x="320" y="83" font-size="15" fill="#efe9dc" text-anchor="middle" font-weight="400">panel</text>
+<text x="360" y="236" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">Too short: use the</text><text x="360" y="256" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">longer screw</text></svg>

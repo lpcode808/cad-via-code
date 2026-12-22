@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 282" width="480" height="282" font-family="Arial, Helvetica, sans-serif"><defs><marker id="ab4bdc9" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b4bdc9"/></marker><marker id="ae2bd62" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e2bd62"/></marker><marker id="af0806a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f0806a"/></marker><marker id="a7fcf98" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7fcf98"/></marker></defs><rect width="480" height="282" fill="#0f1722"/><line x1="160" y1="14" x2="160" y2="268" stroke="#3b5a7a" stroke-width="1"/><line x1="320" y1="14" x2="320" y2="268" stroke="#3b5a7a" stroke-width="1"/>
+<text x="80" y="30" font-size="17" fill="#efe9dc" text-anchor="middle" font-weight="700">Original</text>
+<rect x="20" y="70" width="120" height="96" rx="0" fill="#2c4460" stroke="#9dbbd8" stroke-width="1.5" />
+<rect x="46" y="70" width="68" height="96" rx="0" fill="#0f1722" stroke="#9dbbd8" stroke-width="1.5" />
+<rect x="58" y="62" width="44" height="112" rx="0" fill="#6b4a2f" stroke="#e3b27a" stroke-width="1.5" />
+<text x="80" y="206" font-size="17" fill="#e2bd62" text-anchor="middle" font-weight="700">gap 0.4 mm</text>
+<text x="80" y="236" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">the gap</text><text x="80" y="256" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">that works</text>
+<circle cx="189.21" cy="24" r="10" fill="none" stroke="#f0806a" stroke-width="1.8" /><path d="M184.71,19.5 l9,9 M193.71,19.5 l-9,9" fill="none" stroke="#f0806a" stroke-width="2.2" stroke-linejoin="round" /><text x="251" y="30" font-size="17" fill="#efe9dc" text-anchor="middle" font-weight="700">Scaled 50%</text>
+<rect x="210" y="94" width="60" height="48" rx="0" fill="#2c4460" stroke="#9dbbd8" stroke-width="1.5" />
+<rect x="223" y="94" width="34" height="48" rx="0" fill="#0f1722" stroke="#9dbbd8" stroke-width="1.5" />
+<rect x="229" y="86" width="22" height="64" rx="0" fill="#6b4a2f" stroke="#e3b27a" stroke-width="1.5" />
+<text x="240" y="206" font-size="17" fill="#f0806a" text-anchor="middle" font-weight="700">gap 0.2 mm</text>
+<text x="240" y="236" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">the gap</text><text x="240" y="256" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">shrank too</text>
+<circle cx="366.12" cy="24" r="10" fill="none" stroke="#7fcf98" stroke-width="1.8" /><path d="M361.12,24 l3.6,4 l7,-8" fill="none" stroke="#7fcf98" stroke-width="2.2" stroke-linejoin="round" /><text x="411" y="30" font-size="17" fill="#efe9dc" text-anchor="middle" font-weight="700">Rebuilt</text>
+<rect x="370" y="94" width="60" height="48" rx="0" fill="#2c4460" stroke="#9dbbd8" stroke-width="1.5" />
+<rect x="377" y="94" width="46" height="48" rx="0" fill="#0f1722" stroke="#9dbbd8" stroke-width="1.5" />
+<rect x="389" y="86" width="22" height="64" rx="0" fill="#6b4a2f" stroke="#e3b27a" stroke-width="1.5" />
+<text x="400" y="206" font-size="17" fill="#7fcf98" text-anchor="middle" font-weight="700">gap 0.4 mm</text>
+<text x="400" y="236" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">smaller part,</text><text x="400" y="256" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">same gap</text></svg>

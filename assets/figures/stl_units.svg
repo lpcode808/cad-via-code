@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 262" width="480" height="262" font-family="Arial, Helvetica, sans-serif"><defs><marker id="ab4bdc9" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b4bdc9"/></marker><marker id="ae2bd62" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e2bd62"/></marker><marker id="af0806a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f0806a"/></marker><marker id="a7fcf98" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7fcf98"/></marker></defs><rect width="480" height="262" fill="#0f1722"/><rect x="24" y="42" width="178" height="178" rx="0" fill="#2c4460" stroke="#9dbbd8" stroke-width="1.5" />
+<text x="113" y="124" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">You meant</text>
+<text x="113" y="148" font-size="20" fill="#efe9dc" text-anchor="middle" font-weight="700">1 inch</text>
+<rect x="292" y="212.99" width="7.01" height="7.01" rx="0" fill="#e2bd62" stroke="none" stroke-width="0" />
+<line x1="258" y1="220" x2="340" y2="220" stroke="#3b5a7a" stroke-width="1.5"/>
+<line x1="330" y1="172" x2="304" y2="207.99" stroke="#b4bdc9" stroke-width="1.5" marker-end="url(#ab4bdc9)"/>
+<text x="352" y="140" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">The slicer reads</text>
+<text x="352" y="163" font-size="20" fill="#e2bd62" text-anchor="middle" font-weight="700">1 mm</text>
+<text x="352" y="66" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">The STL only says</text>
+<text x="352" y="94" font-size="26" fill="#efe9dc" text-anchor="middle" font-weight="700">1</text>
+<text x="240" y="248" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">Same file, 25.4 times too small. Drawn to scale.</text></svg>

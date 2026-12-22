@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 236" width="480" height="236" font-family="Arial, Helvetica, sans-serif"><defs><marker id="ab4bdc9" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b4bdc9"/></marker><marker id="ae2bd62" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e2bd62"/></marker><marker id="af0806a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f0806a"/></marker><marker id="a7fcf98" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7fcf98"/></marker></defs><rect width="480" height="236" fill="#0f1722"/><line x1="160" y1="14" x2="160" y2="222" stroke="#3b5a7a" stroke-width="1"/><line x1="320" y1="14" x2="320" y2="222" stroke="#3b5a7a" stroke-width="1"/>
+<text x="80" y="30" font-size="17" fill="#efe9dc" text-anchor="middle" font-weight="700">1 line</text>
+<rect x="70" y="46" width="20" height="96" rx="9" fill="#2c4460" stroke="#9dbbd8" stroke-width="1.5" />
+<text x="80" y="168" font-size="18" fill="#e2bd62" text-anchor="middle" font-weight="700">0.4 mm</text>
+<text x="80" y="194" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">test or</text><text x="80" y="214" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">vase mode</text>
+<text x="240" y="30" font-size="17" fill="#efe9dc" text-anchor="middle" font-weight="700">2 lines</text>
+<rect x="219" y="46" width="20" height="96" rx="9" fill="#2c4460" stroke="#9dbbd8" stroke-width="1.5" />
+<rect x="241" y="46" width="20" height="96" rx="9" fill="#2c4460" stroke="#9dbbd8" stroke-width="1.5" />
+<text x="240" y="168" font-size="18" fill="#e2bd62" text-anchor="middle" font-weight="700">0.8 mm</text>
+<text x="240" y="194" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">practical</text><text x="240" y="214" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">minimum</text>
+<text x="400" y="30" font-size="17" fill="#efe9dc" text-anchor="middle" font-weight="700">3 lines</text>
+<rect x="368" y="46" width="20" height="96" rx="9" fill="#2c4460" stroke="#9dbbd8" stroke-width="1.5" />
+<rect x="390" y="46" width="20" height="96" rx="9" fill="#2c4460" stroke="#9dbbd8" stroke-width="1.5" />
+<rect x="412" y="46" width="20" height="96" rx="9" fill="#2c4460" stroke="#9dbbd8" stroke-width="1.5" />
+<text x="400" y="168" font-size="18" fill="#e2bd62" text-anchor="middle" font-weight="700">1.2 mm</text>
+<text x="400" y="194" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">normal</text><text x="400" y="214" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">strong wall</text></svg>

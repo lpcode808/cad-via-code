@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 318" width="480" height="318" font-family="Arial, Helvetica, sans-serif"><defs><marker id="ab4bdc9" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b4bdc9"/></marker><marker id="ae2bd62" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e2bd62"/></marker><marker id="af0806a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f0806a"/></marker><marker id="a7fcf98" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7fcf98"/></marker></defs><rect width="480" height="318" fill="#0f1722"/><text x="76" y="28" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">The job</text>
+<text x="240" y="28" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">Use</text>
+<text x="400" y="28" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">You get</text>
+<rect x="8" y="44" width="136" height="54" rx="4" fill="#1a2433" stroke="#3b5a7a" stroke-width="1.5" />
+<text x="76" y="67" font-size="16" fill="#efe9dc" text-anchor="middle" font-weight="400">Part with</text><text x="76" y="87" font-size="16" fill="#efe9dc" text-anchor="middle" font-weight="400">dimensions</text>
+<rect x="176" y="44" width="128" height="54" rx="4" fill="#2c4460" stroke="#9dbbd8" stroke-width="1.5" />
+<text x="240" y="67" font-size="16" fill="#efe9dc" text-anchor="middle" font-weight="400">build123d</text><text x="240" y="87" font-size="16" fill="#efe9dc" text-anchor="middle" font-weight="400">or CadQuery</text>
+<rect x="336" y="44" width="136" height="54" rx="4" fill="#1a2433" stroke="#3b5a7a" stroke-width="1.5" />
+<text x="404" y="67" font-size="16" fill="#efe9dc" text-anchor="middle" font-weight="400">exact solid,</text><text x="404" y="87" font-size="16" fill="#efe9dc" text-anchor="middle" font-weight="400">STEP</text>
+<line x1="147" y1="71" x2="168" y2="71" stroke="#b4bdc9" stroke-width="1.8" marker-end="url(#ab4bdc9)"/>
+<line x1="307" y1="71" x2="328" y2="71" stroke="#b4bdc9" stroke-width="1.8" marker-end="url(#ab4bdc9)"/>
+<rect x="8" y="112" width="136" height="54" rx="4" fill="#1a2433" stroke="#3b5a7a" stroke-width="1.5" />
+<text x="76" y="135" font-size="16" fill="#efe9dc" text-anchor="middle" font-weight="400">Quick shapes,</text><text x="76" y="155" font-size="16" fill="#efe9dc" text-anchor="middle" font-weight="400">readable code</text>
+<rect x="176" y="112" width="128" height="54" rx="4" fill="#2c4460" stroke="#9dbbd8" stroke-width="1.5" />
+<text x="240" y="145" font-size="16" fill="#efe9dc" text-anchor="middle" font-weight="400">OpenSCAD</text>
+<rect x="336" y="112" width="136" height="54" rx="4" fill="#1a2433" stroke="#3b5a7a" stroke-width="1.5" />
+<text x="404" y="135" font-size="16" fill="#efe9dc" text-anchor="middle" font-weight="400">triangle mesh,</text><text x="404" y="155" font-size="16" fill="#efe9dc" text-anchor="middle" font-weight="400">STL</text>
+<line x1="147" y1="139" x2="168" y2="139" stroke="#b4bdc9" stroke-width="1.8" marker-end="url(#ab4bdc9)"/>
+<line x1="307" y1="139" x2="328" y2="139" stroke="#b4bdc9" stroke-width="1.8" marker-end="url(#ab4bdc9)"/>
+<rect x="8" y="180" width="136" height="54" rx="4" fill="#1a2433" stroke="#3b5a7a" stroke-width="1.5" />
+<text x="76" y="203" font-size="16" fill="#efe9dc" text-anchor="middle" font-weight="400">Organic form,</text><text x="76" y="223" font-size="16" fill="#efe9dc" text-anchor="middle" font-weight="400">repair, render</text>
+<rect x="176" y="180" width="128" height="54" rx="4" fill="#2c4460" stroke="#9dbbd8" stroke-width="1.5" />
+<text x="240" y="213" font-size="16" fill="#efe9dc" text-anchor="middle" font-weight="400">Blender</text>
+<rect x="336" y="180" width="136" height="54" rx="4" fill="#1a2433" stroke="#3b5a7a" stroke-width="1.5" />
+<text x="404" y="203" font-size="16" fill="#efe9dc" text-anchor="middle" font-weight="400">triangle mesh,</text><text x="404" y="223" font-size="16" fill="#efe9dc" text-anchor="middle" font-weight="400">pictures</text>
+<line x1="147" y1="207" x2="168" y2="207" stroke="#b4bdc9" stroke-width="1.8" marker-end="url(#ab4bdc9)"/>
+<line x1="307" y1="207" x2="328" y2="207" stroke="#b4bdc9" stroke-width="1.8" marker-end="url(#ab4bdc9)"/>
+<rect x="8" y="248" width="136" height="54" rx="4" fill="#1a2433" stroke="#3b5a7a" stroke-width="1.5" />
+<text x="76" y="271" font-size="16" fill="#efe9dc" text-anchor="middle" font-weight="400">Checks, clean</text><text x="76" y="291" font-size="16" fill="#efe9dc" text-anchor="middle" font-weight="400">booleans</text>
+<rect x="176" y="248" width="128" height="54" rx="4" fill="#2c4460" stroke="#9dbbd8" stroke-width="1.5" />
+<text x="240" y="271" font-size="16" fill="#efe9dc" text-anchor="middle" font-weight="400">trimesh and</text><text x="240" y="291" font-size="16" fill="#efe9dc" text-anchor="middle" font-weight="400">Manifold</text>
+<rect x="336" y="248" width="136" height="54" rx="4" fill="#1a2433" stroke="#3b5a7a" stroke-width="1.5" />
+<text x="404" y="271" font-size="16" fill="#efe9dc" text-anchor="middle" font-weight="400">measured</text><text x="404" y="291" font-size="16" fill="#efe9dc" text-anchor="middle" font-weight="400">numbers</text>
+<line x1="147" y1="275" x2="168" y2="275" stroke="#b4bdc9" stroke-width="1.8" marker-end="url(#ab4bdc9)"/>
+<line x1="307" y1="275" x2="328" y2="275" stroke="#b4bdc9" stroke-width="1.8" marker-end="url(#ab4bdc9)"/></svg>

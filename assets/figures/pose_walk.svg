@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 268" width="480" height="268" font-family="Arial, Helvetica, sans-serif"><defs><marker id="ab4bdc9" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b4bdc9"/></marker><marker id="ae2bd62" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#e2bd62"/></marker><marker id="af0806a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#f0806a"/></marker><marker id="a7fcf98" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#7fcf98"/></marker></defs><rect width="480" height="268" fill="#0f1722"/><line x1="160" y1="14" x2="160" y2="254" stroke="#3b5a7a" stroke-width="1"/><line x1="320" y1="14" x2="320" y2="254" stroke="#3b5a7a" stroke-width="1"/>
+<circle cx="46.21" cy="24" r="10" fill="none" stroke="#7fcf98" stroke-width="1.8" /><path d="M41.21,24 l3.6,4 l7,-8" fill="none" stroke="#7fcf98" stroke-width="2.2" stroke-linejoin="round" /><text x="91" y="30" font-size="17" fill="#efe9dc" text-anchor="middle" font-weight="700">Closed</text>
+<rect x="14" y="62" width="132" height="35" rx="0" fill="#6b4a2f" stroke="#e3b27a" stroke-width="1.5" />
+<polygon points="43,178 43,100 117,100 117,178" fill="#2c4460" stroke="#9dbbd8" stroke-width="1.5" stroke-linejoin="round" />
+<circle cx="80" cy="178" r="5" fill="#efe9dc" stroke="#0f1722" stroke-width="1.5" />
+<text x="80" y="246" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">clear</text>
+<circle cx="196.43" cy="24" r="10" fill="none" stroke="#f0806a" stroke-width="1.8" /><path d="M191.93,19.5 l9,9 M200.93,19.5 l-9,9" fill="none" stroke="#f0806a" stroke-width="2.2" stroke-linejoin="round" /><text x="251" y="30" font-size="17" fill="#efe9dc" text-anchor="middle" font-weight="700">Part way</text>
+<rect x="174" y="62" width="132" height="35" rx="0" fill="#6b4a2f" stroke="#e3b27a" stroke-width="1.5" />
+<polygon points="206.74,161.78 240.94,91.67 307.45,124.11 273.26,194.22" fill="#2c4460" stroke="#9dbbd8" stroke-width="1.5" stroke-linejoin="round" />
+<polygon points="238.34,97 240.94,91.67 251.86,97" fill="#f0806a" stroke="#f0806a" stroke-width="2" stroke-linejoin="round" />
+<circle cx="240" cy="178" r="5" fill="#efe9dc" stroke="#0f1722" stroke-width="1.5" />
+<text x="240" y="246" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">collides</text>
+<circle cx="373.51" cy="24" r="10" fill="none" stroke="#7fcf98" stroke-width="1.8" /><path d="M368.51,24 l3.6,4 l7,-8" fill="none" stroke="#7fcf98" stroke-width="2.2" stroke-linejoin="round" /><text x="411" y="30" font-size="17" fill="#efe9dc" text-anchor="middle" font-weight="700">Open</text>
+<rect x="334" y="62" width="132" height="35" rx="0" fill="#6b4a2f" stroke="#e3b27a" stroke-width="1.5" />
+<polygon points="366,141 444,141 444,215 366,215" fill="#2c4460" stroke="#9dbbd8" stroke-width="1.5" stroke-linejoin="round" />
+<circle cx="366" cy="178" r="5" fill="#efe9dc" stroke="#0f1722" stroke-width="1.5" />
+<text x="400" y="246" font-size="16" fill="#b4bdc9" text-anchor="middle" font-weight="400">clear</text></svg>

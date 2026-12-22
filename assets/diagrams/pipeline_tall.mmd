@@ -1,0 +1,4 @@
+flowchart TB
+  A["1 Prompt: size, units, fit"] --> B["2 Script: CadQuery or Blender Python"] --> C["3 Export: STL or 3MF"] --> D["4 Re-open and check the file"]
+  D -->|"fails: back to 2"| B
+  D -->|"passes"| E["5 Slice, read the preview"] --> F["6 Print"] --> G["7 Measure with calipers"] --> H["8 Update the lesson, then repeat"]
