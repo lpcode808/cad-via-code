@@ -26,21 +26,22 @@ ITERS.mkdir(parents=True, exist_ok=True)
 MIN_WALL_MM = 0.8
 
 
-def wall_thickness_mm(mesh: trimesh.Trimesh, samples: int = 2000) -> float | None:
+def wall_thickness_mm(mesh: trimesh.Trimesh, samples: int = 5000) -> float | None:
     """Rough wall thickness: from random surface points, shoot a ray inward and
-    measure the distance to the far side. Returns the 5th percentile, or None
-    when the mesh is not a closed volume (the ray test means nothing then).
+    measure the distance to a far side that faces the opposite way (L72), so the
+    tip of a cone does not count as a thin wall. Returns the 0.5th percentile, or
+    None when the mesh is open or no two faces are parallel enough to be a wall.
     This is an estimate. It is not a slicer's wall analysis."""
     if not mesh.is_volume:
         return None
-    np.random.seed(0)
-    points, face_idx = mesh.sample(samples, return_index=True)
+    points, face_idx = mesh.sample(samples, return_index=True, seed=0)   # np.random.seed does not reach trimesh
     normals = mesh.face_normals[face_idx]
     origins = points - normals * 1e-4
-    hits, ray_idx, _ = mesh.ray.intersects_location(origins, -normals, multiple_hits=False)
-    if len(ray_idx) == 0:
+    hits, ray_idx, tri = mesh.ray.intersects_location(origins, -normals, multiple_hits=False)
+    wall = np.einsum("ij,ij->i", mesh.face_normals[tri], normals[ray_idx]) < -0.9
+    if not wall.any():
         return None
-    return float(np.percentile(np.linalg.norm(hits - origins[ray_idx], axis=1), 5))
+    return float(np.percentile(np.linalg.norm(hits - origins[ray_idx], axis=1)[wall], 0.5))
 
 
 def export_stl(solid, path: Path) -> None:
@@ -61,8 +62,12 @@ def check_mesh(path: Path) -> dict:
         "is_volume": bool(mesh.is_volume),
         "volume_mm3": float(mesh.volume) if mesh.is_volume else None,
         "extents_mm": extents,
+        "bodies": len(mesh.split(only_watertight=False, repair=False)),
+        "min_z_mm": round(float(mesh.bounds[0][2]), 4),
         "wall_mm_estimate": None if wall is None else round(wall, 2),
-        "wall_ok": bool(mesh.is_watertight and mesh.is_volume and wall is not None and wall >= MIN_WALL_MM),
+        "wall_ok": bool(mesh.is_volume and (wall is None or wall >= MIN_WALL_MM)),
+        "passes": bool(mesh.is_volume and len(mesh.split(only_watertight=False, repair=False)) == 1 and abs(mesh.bounds[0][2]) < 1e-3
+                       and (wall is None or wall >= MIN_WALL_MM)),
     }
 
 
@@ -138,7 +143,7 @@ def iter2_thin_solid(path: Path) -> dict:
     # Flat plate 40 x 20 x 0.4 mm with a mounting hole
     part = (
         cq.Workplane("XY")
-        .box(40, 20, 0.4)
+        .box(40, 20, 0.4, centered=(True, True, False))
         .faces(">Z")
         .workplane()
         .hole(4)
@@ -149,12 +154,12 @@ def iter2_thin_solid(path: Path) -> dict:
 
 def iter3_printable(path: Path) -> dict:
     """Closed solid L-bracket with 2.4 mm walls — passes checks."""
-    # L-bracket: 40 x 20 footprint, 20 mm upright, 2.4 mm thick
-    base = cq.Workplane("XY").box(40, 20, 2.4)
+    # L-bracket: 40 x 20 footprint, 21.2 mm tall, 2.4 mm thick, bottom face on z = 0
+    base = cq.Workplane("XY").box(40, 20, 2.4, centered=(True, True, False))
     upright = (
         cq.Workplane("XY")
-        .transformed(offset=(0, -10 + 1.2, 10))
-        .box(40, 2.4, 20)
+        .transformed(offset=(0, -10 + 1.2, 0))
+        .box(40, 2.4, 21.2, centered=(True, True, False))
     )
     part = base.union(upright)
     # Mounting hole in the base

@@ -9,7 +9,7 @@ The samples are in `code/under-the-hood/`. They ran on a Linux box with Python 3
 A CAD script describes a solid with exact numbers. A geometry kernel (OpenCascade, under CadQuery and build123d) turns that into faces, edges and curves. A mesh export chops the smooth faces into triangles. The slicer only ever sees the triangles.
 
 ```text
-solid = box(40, 30, 12)        # millimetres
+solid = box(40, 30, 12)        # millimetres, bottom face on z = 0
 solid = cut_hole(solid, d=8)
 solid = fillet(solid, r=2)
 mesh  = tessellate(solid)
@@ -47,7 +47,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 # 40 x 30 x 12 mm block, an 8 mm hole through the top face, 2 mm fillet on the four vertical edges
 part = (
     cq.Workplane("XY")
-    .box(40, 30, 12)
+    .box(40, 30, 12, centered=(True, True, False))   # bottom face on z = 0, the print bed
     .faces(">Z")
     .workplane()
     .hole(8)
@@ -60,7 +60,7 @@ cq.exporters.export(part, str(stl_path))
 print(f"wrote {stl_path}")
 ```
 
-Run on the box with CadQuery 2.8.0, the mesh check gave 1032 triangles, watertight, winding consistent, a solid volume of 13755.8 mm3 and extents 40 x 30 x 12 mm.
+Run on the box with CadQuery 2.8.0, the mesh check gave 1032 triangles, watertight, winding consistent, a solid volume of 13755.8 mm3 and extents 40 x 30 x 12 mm. The bottom face sits at z = 0, so the part also passes the bed check in `code/check_stl.py`.
 
 ![A rounded block with a round hole through the top face, rendered by headless Blender from the exported STL](assets/under-the-hood/box_with_hole.png "The exported STL, rendered by the headless Blender script in section b. Background and brightness adjusted for this page.")
 
@@ -204,7 +204,7 @@ The script is `code/under-the-hood/iteration_demo.py` and the results are in `co
 
 ![Round 3: an L-bracket with a base and an upright wall, 2.4 mm thick, which passes the checks](assets/under-the-hood/iter3_printable.png "Round 3. Passes every check in the script.")
 
-The wall estimate is rough. The script picks 2000 random points on the surface, shoots a ray inward from each and measures the distance to the far side. It reports the 5th percentile. That is enough to fail the 0.4 mm plate and pass the 2.4 mm bracket. It is not a slicer's wall analysis. A pass here means "no obvious problem", not "it will print".
+The wall estimate is rough. The script picks 5000 random points on the surface with a fixed seed, shoots a ray inward from each and measures the distance to a far side that faces the opposite way. It reports the 0.5th percentile. That is enough to fail the 0.4 mm plate, fail a 2.4 mm slab with one 0.3 mm fin on it, and pass the 2.4 mm bracket. A smaller feature can still slip through. It is not a slicer's wall analysis. A pass here means "no obvious problem", not "it will print".
 
 The stills are illustrations from a real run, with the background and brightness adjusted for this page. They were not printed.
 

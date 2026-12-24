@@ -12,8 +12,11 @@
       20.0,
       10.0
     ],
+    "bodies": 5,
+    "min_z_mm": 0.0,
     "wall_mm_estimate": null,
     "wall_ok": false,
+    "passes": false,
     "rendered": true
   },
   {
@@ -29,8 +32,11 @@
       20.0,
       0.4000000059604645
     ],
+    "bodies": 1,
+    "min_z_mm": 0.0,
     "wall_mm_estimate": 0.4,
     "wall_ok": false,
+    "passes": false,
     "rendered": true
   },
   {
@@ -40,14 +46,17 @@
     "is_watertight": true,
     "is_winding_consistent": true,
     "is_volume": true,
-    "volume_mm3": 3694.6533507574845,
+    "volume_mm3": 3694.653419422038,
     "extents_mm": [
       40.0,
       20.0,
-      21.200000047683716
+      21.200000762939453
     ],
+    "bodies": 1,
+    "min_z_mm": 0.0,
     "wall_mm_estimate": 2.4,
     "wall_ok": true,
+    "passes": true,
     "rendered": true
   }
 ]

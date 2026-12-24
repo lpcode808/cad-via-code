@@ -13,7 +13,7 @@ OUT.mkdir(parents=True, exist_ok=True)
 # 40 x 30 x 12 mm block, an 8 mm hole through the top face, 2 mm fillet on the four vertical edges
 part = (
     cq.Workplane("XY")
-    .box(40, 30, 12)
+    .box(40, 30, 12, centered=(True, True, False))   # bottom face on z = 0, the print bed
     .faces(">Z")
     .workplane()
     .hole(8)
