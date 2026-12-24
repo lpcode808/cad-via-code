@@ -46,12 +46,12 @@ span = max(max(xs) - min(xs), max(ys) - min(ys), max(zs) - min(zs), 1.0)
 dist = span * 2.4
 
 cam_data = bpy.data.cameras.new("Camera")
+# The default far clip is 1000 units. The camera sits about 3 spans away, so a part over about 300 mm was cut or lost.
+cam_data.clip_start, cam_data.clip_end = dist / 1000, dist * 10
 cam = bpy.data.objects.new("Camera", cam_data)
 bpy.context.scene.collection.objects.link(cam)
 bpy.context.scene.camera = cam
 cam.location = (cx + dist * 0.7, cy - dist * 0.9, cz + dist * 0.6)
-# Point at the part center
-direction = obj.location - cam.location
 # Use track-to constraint for a stable look-at
 track = cam.constraints.new(type="TRACK_TO")
 track.target = obj
@@ -59,7 +59,7 @@ track.track_axis = "TRACK_NEGATIVE_Z"
 track.up_axis = "UP_Y"
 
 light_data = bpy.data.lights.new(name="Key", type="AREA")
-light_data.energy = 400
+light_data.energy = 5 * dist**2        # light falls off with distance squared, so a fixed power went dark on larger parts
 light_data.size = span
 light = bpy.data.objects.new(name="Key", object_data=light_data)
 bpy.context.scene.collection.objects.link(light)

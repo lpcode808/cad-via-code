@@ -108,7 +108,7 @@ bpy.context.scene.camera = cam
 cam.location = (80, -90, 60)                    # then aim it at the part
 
 light_data = bpy.data.lights.new("Key", type="AREA")
-light_data.energy = 400
+light_data.energy = 46000                       # the full script scales this with part size
 light = bpy.data.objects.new("Key", light_data)
 bpy.context.scene.collection.objects.link(light)
 light.location = (50, 40, 100)
@@ -123,7 +123,7 @@ bpy.ops.render.render(write_still=True)
 
 Blender here is only a camera. It does not build the part. The CAD kernel did that in section a.
 
-Two things the run showed. The first render crashed with "Build without OpenImageDenoiser", because the Ubuntu Blender package has no denoiser and the script had it switched on. Setting `use_denoising = False` fixed it. The raw stills are also dark. The likely cause is that one 400 W area light is weak for a part whose size in Blender units is 40 or more. The pictures on this page have their brightness lifted. The geometry is unchanged.
+Two things the run showed. The first render crashed with "Build without OpenImageDenoiser", because the Ubuntu Blender package has no denoiser and the script had it switched on. Setting `use_denoising = False` fixed it. The raw stills were also dark. The light had a fixed 400 W, and light falls off with the square of the distance, so every larger part was darker. The script now scales the light and the camera clip range with the part. The pictures on this page come from the earlier run, with their brightness lifted. The geometry is unchanged.
 
 The same script also ran under the `bpy` Python wheel (Blender 5.3). It wrote an image that matched the Blender 4.0.2 still to within about 1 level out of 255 per pixel.
 
