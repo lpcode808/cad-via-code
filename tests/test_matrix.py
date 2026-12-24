@@ -297,7 +297,32 @@ UNSEEN = {
     "neck: smooth hourglass, 0.1 mm waist": (lambda: cq.Workplane("XZ").lineTo(5, 0).threePointArc((0.05, 5), (5, 10)).lineTo(0, 10).close().revolve(360, (0, 0, 0), (0, 1, 0)), []),
     "neck: blocks joined by a 0.2 mm wire": (lambda: plate((10, 10, 10), hole=False).union(plate((10, 10, 10), hole=False).translate((13, 0, 0))).union(cq.Workplane("YZ").center(0, 5).circle(0.1).extrude(13)), []),
 }
-GAPS = {**NECKS, **UNSEEN}
+GAPS = UNSEEN
+
+# ---------- thin necks and webs (patch 09) ----------
+@pytest.mark.parametrize("name", NECKS)
+def test_p09_thin_spot(tmp_path, name):
+    part, args = NECKS[name]
+    path = save(part(), tmp_path / "part.stl")
+    code, out = gate(path, *args); assert code == 1 and "FAIL thinnest spot" in out, f"exit {code}\n{out}"
+    code, out = gate(path, *args, "--min-wall", 0); assert code == 0, out                  # nothing else is wrong with the part
+
+THIN_BUT_FINE = {
+    "blocks overlap 0.4 mm": (lambda: two(0.4), []),
+    "0.5 mm between a hole and the side": (lambda: plate(at=(16.5, 0)), []),
+    "wedge that ends in a sharp edge": (lambda: cq.Workplane("XZ").polyline([(0, 0), (40, 0), (40, 8)]).close().extrude(20), []),
+    "ring with a round section": (lambda: ring(20, 5), []),
+    "cup with a rounded rim": (lambda: cup().faces(">Z").edges().fillet(0.9), []),
+    "raised text": (lambda: plate(hole=False).faces(">Z").workplane().text("Abg&8", 12, 0.6), []),
+    "0.3 mm living hinge": (lambda: plate((20, 20, 3), hole=False).translate((-10.5, 0, 0)).union(plate((20, 20, 3), hole=False).translate((10.5, 0, 0))).union(plate((2, 20, 0.3), hole=False)), []),
+    "loose pin 0.3 mm from its hole": (lambda: plate().union(cq.Workplane("XY").circle(2.7).extrude(8)), ["--bodies", 2]),
+}
+
+@pytest.mark.parametrize("name", THIN_BUT_FINE)
+def test_p09_no_false_alarm(tmp_path, name):
+    part, args = THIN_BUT_FINE[name]
+    code, out = gate(save(part(), tmp_path / "part.stl"), *args)
+    assert code == 0, f"exit {code}\n{out}"
 
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason="known gap: the checker passes this wrong part")
 @pytest.mark.parametrize("name", GAPS)

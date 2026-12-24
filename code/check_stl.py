@@ -13,7 +13,7 @@ import trimesh
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
-NOT_CHECKED = "wall thickness, overhangs, clearance between parts, strength"
+NOT_CHECKED = "wall thickness (only necks at inside corners and the edges of holes are), overhangs, clearance between parts, strength"
 
 
 def unit_hint(measured, target):
@@ -169,7 +169,75 @@ def hole_rows(m, axis, targets, tol, cuts):
     return [hole_row(m, axis, t, tol, cuts) for t in targets] + ([("holes not in your list", None, text, None)] if other else [])
 
 
-def check(path, size=None, bodies=1, volume=None, tol=0.05, volume_pct=None, holes=(), axis=2):
+def thinnest_neck(m, limit):
+    """Look into the part from every inside corner. Where two blocks only overlap by a hair, the far side is right there."""
+    corner = ~m.face_adjacency_convex & (m.face_adjacency_angles > 0.5)
+    pair, (a, b) = m.face_adjacency[corner], m.vertices[m.face_adjacency_edges[corner]].transpose(1, 0, 2)
+    look = -m.face_normals[pair].sum(axis=1)
+    look /= np.maximum(np.linalg.norm(look, axis=1), 1e-9)[:, None]
+    start = np.vstack([a + (b - a) * k for k in (0.1, 0.5, 0.9)])
+    look, pair = np.tile(look, (3, 1)), np.tile(pair, (3, 1))
+    order = np.lexsort(np.round(start / 2).T)                               # neighbours together, so each batch needs few triangles
+    low, high, best = m.triangles.min(axis=1), m.triangles.max(axis=1), []
+    for part in np.array_split(order, len(order) // 100 + 1):
+        if not len(part):
+            continue
+        o, d = start[part], look[part]
+        close = np.flatnonzero(((low <= o.max(axis=0) + limit) & (high >= o.min(axis=0) - limit)).all(axis=1))
+        v0, v1, v2 = m.triangles[close].transpose(1, 0, 2)
+        e, f, s = v1 - v0, v2 - v0, o[:, None] - v0
+        p, q = np.cross(d[:, None], f[None]), np.cross(s, e[None])          # where each line of sight meets each triangle (Moller-Trumbore)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            det = (p * e).sum(axis=2)
+            u, v, far = (s * p).sum(axis=2) / det, (q * d[:, None]).sum(axis=2) / det, (q * f).sum(axis=2) / det
+            hit = (np.abs(det) > 1e-9) & (u > -1e-6) & (v > -1e-6) & (u + v < 1 + 1e-6) & (far > 1e-4) & (far < limit - 1e-3)
+        hit &= (close != pair[part][:, :1]) & (close != pair[part][:, 1:])
+        if hit.any():
+            i, j = np.unravel_index(np.where(hit, far, np.inf).argmin(), far.shape)
+            best.append((float(far[i, j]), "a corner at ({:.1f}, {:.1f}, {:.1f})".format(*(o[i] + 0.0))))
+    return best
+
+
+def webs(loops, limit):
+    """Thin material between a hole and the outside, or between two holes, in one cut. Returns (thickness, hole centre)."""
+    box = [(p.min(axis=0), p.max(axis=0)) for p in loops]
+    best = []
+    for i, p in enumerate(loops):
+        around = [j for j, q in enumerate(loops) if j != i and inside(p[0], q)]
+        if len(around) % 2 == 0:
+            continue                                                        # not a hole
+        for j, q in enumerate(loops):
+            if j == i or (box[j][0] > box[i][1] + limit).any() or (box[j][1] < box[i][0] - limit).any():
+                continue
+            if inside(q[0], p):
+                continue                                                    # a loose piece in the hole: the space between is air
+            a, step = q[:-1], np.diff(q, axis=0)
+            along = np.clip(((p[:, None] - a) * step).sum(axis=2) / np.maximum((step**2).sum(axis=1), 1e-12), 0, 1)
+            gap = np.linalg.norm(p[:, None] - a - along[:, :, None] * step, axis=2).min()
+            if gap < limit - 1e-3:
+                best.append((float(gap), tuple(((box[i][0] + box[i][1]) / 2).round(1) + 0.0)))
+    return best
+
+
+def thinnest_web(cuts, limit):
+    """Only count a web that stays thin over some height. Just under a rounded rim every cut is thin, and that is fine."""
+    best, run = [], {}                                                      # run: hole centre -> (where it got thin, thinnest so far)
+    for height in sorted(cuts):
+        now = {}
+        for gap, centre in webs(cuts[height], limit):
+            start, least = run.get(centre, (height, gap))
+            now[centre] = min(start, now.get(centre, (height, gap))[0]), min(least, gap, now.get(centre, (height, gap))[1])
+        run = now
+        best += [(least, "the hole at ({:.1f}, {:.1f})".format(*c)) for c, (start, least) in run.items() if height - start >= limit]
+    return best
+
+
+def thin_row(m, limit, cuts):
+    thin = min(thinnest_neck(m, limit) + thinnest_web(cuts, limit), default=None)
+    return ("thinnest spot", f"{limit:g} or more", f"{thin[0]:.2f} at {thin[1]}" if thin else "nothing thinner found", thin is None)
+
+
+def check(path, size=None, bodies=1, volume=None, tol=0.05, volume_pct=None, holes=(), axis=2, min_wall=0.4):
     """Return rows of (name, target, measured, ok). ok is None when there was no target to compare with."""
     try:
         m = trimesh.load(path, force="mesh")
@@ -197,7 +265,9 @@ def check(path, size=None, bodies=1, volume=None, tol=0.05, volume_pct=None, hol
     if m.is_volume:
         pinched = pinched_points(m)
         rows.insert(4, ("pinched points", 0, pinched, pinched == 0))
-    return rows + [volume_row(m, volume, volume_pct)] + hole_rows(m, axis, holes, tol, {})
+    cuts = {}
+    rows += [volume_row(m, volume, volume_pct)] + hole_rows(m, axis, holes, tol, cuts)
+    return rows + ([thin_row(m, min_wall, cuts)] if m.is_volume and min_wall > 0 else [])
 
 
 def main(argv=None):
@@ -209,13 +279,14 @@ def main(argv=None):
     a.add_argument("--tol", type=float, default=0.05, help="allowed size error in mm (default 0.05)")
     a.add_argument("--volume-pct", type=float, help="allowed volume error in percent (default: only what curves made of flat strips explain)")
     a.add_argument("--hole", nargs="+", type=float, action="append", default=[], metavar=("WIDTH", "X Y [DEPTH]"), help="a round hole from the brief; repeat for each")
+    a.add_argument("--min-wall", type=float, default=0.4, help="least material allowed at a neck or beside a hole, mm (default 0.4, one nozzle width; 0 turns it off)")
     a.add_argument("--axis", choices="xyz", default="z", help="which way the --hole holes run (default z, up and down)")
     o = a.parse_args(argv)
     if any(len(h) not in (3, 4) for h in o.hole):
         a.error("--hole needs WIDTH X Y, and a DEPTH only if the hole stops")
     if not o.file.exists():
         a.error(f"no such file: {o.file}")
-    rows = check(o.file, o.size, o.bodies, o.volume, o.tol, o.volume_pct, o.hole, "xyz".index(o.axis))
+    rows = check(o.file, o.size, o.bodies, o.volume, o.tol, o.volume_pct, o.hole, "xyz".index(o.axis), o.min_wall)
     for name, target, measured, ok in rows:
         print(f"{'SKIP' if ok is None else 'PASS' if ok else 'FAIL'} {name:26} target {target}  measured {measured}")
     skipped = [r[0] for r in rows if r[3] is None]
