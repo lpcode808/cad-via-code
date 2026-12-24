@@ -9,7 +9,7 @@ CAD via code is a set of notes on getting an AI assistant to design a 3D-printab
 1. Pick where the assistant runs. A cloud chat needs nothing installed. A local agent runs on your own computer and can use your files. The [decision flow](assets/diagrams/decision.svg) has the details.
 2. Copy a starter prompt below and fill in the part and the size.
 3. Save the script the assistant gives you. Run it, or let the agent run it. If you run it yourself, do the one-time setup below first.
-4. Check the exported file, not the assistant's report. Save [check_stl.py](https://github.com/lpcode808/cad-via-code/blob/main/code/check_stl.py) next to the STL and run `python check_stl.py part_v1.stl --size 40 20 8` with your own numbers. Every line should say PASS.
+4. Check the exported file, not the assistant's report. Open [check_stl.py](https://github.com/lpcode808/cad-via-code/blob/main/code/check_stl.py), press "Download raw file" (your browser's Save Page saves a web page instead), and put it next to the STL. Run `python check_stl.py part_v1.stl --size 40 20 8 --volume 6173.8` with your own size and a volume you worked out by hand. Every line should say PASS. SKIP means you gave no number to compare with. For a part with holes, also run [find_holes.py](https://github.com/lpcode808/cad-via-code/blob/main/code/find_holes.py): the checker cannot see a hole in the wrong place, or a missing hole that is small for the part.
 5. Go through the checklist. Slice and print only when every line passes. The script cannot see thin walls, overhangs or tight clearances. The slicer preview can.
 
 ### One-time setup on your own computer

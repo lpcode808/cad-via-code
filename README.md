@@ -14,7 +14,7 @@ CAD via code is a set of notes on getting an AI assistant to design a 3D-printab
 1. Pick where the assistant runs. A cloud chat needs nothing installed. A local agent runs on your own computer and can use your files. The [decision flow](assets/diagrams/decision.svg) has the details.
 2. Copy a starter prompt below and fill in the part and the size.
 3. Save the script the assistant gives you. Run it, or let the agent run it. If you run it yourself, do the one-time setup below first.
-4. Check the exported file, not the assistant's report. Save [check_stl.py](https://github.com/lpcode808/cad-via-code/blob/main/code/check_stl.py) next to the STL and run `python check_stl.py part_v1.stl --size 40 20 8` with your own numbers. Every line should say PASS.
+4. Check the exported file, not the assistant's report. Open [check_stl.py](https://github.com/lpcode808/cad-via-code/blob/main/code/check_stl.py), press "Download raw file" (your browser's Save Page saves a web page instead), and put it next to the STL. Run `python check_stl.py part_v1.stl --size 40 20 8 --volume 6173.8` with your own size and a volume you worked out by hand. Every line should say PASS. SKIP means you gave no number to compare with. For a part with holes, also run [find_holes.py](https://github.com/lpcode808/cad-via-code/blob/main/code/find_holes.py): the checker cannot see a hole in the wrong place, or a missing hole that is small for the part.
 5. Go through the checklist. Slice and print only when every line passes. The script cannot see thin walls, overhangs or tight clearances. The slicer preview can.
 
 ### One-time setup on your own computer
@@ -171,7 +171,7 @@ Want to see what is actually happening? Read [Under the hood](under-the-hood.md)
 | `diagrams.md` | Four diagrams: the pipeline, cloud or local, the clearance loop, the confidence tags |
 | `visuals.md` | Renders and a mesh check made from the code in `code/` |
 | `EXAMPLES.md` | The one worked example: a 608 bearing spinner and a clearance plate |
-| `code/` | Runnable scripts: a checker for any STL or 3MF (`check_stl.py`), export and mesh check, spinner family, stills renderer, mesh-check demo, glass scene, voxel solid, and `code/under-the-hood/` (box with a hole, headless Blender render, three-round fix demo) |
+| `code/` | Runnable scripts: a checker for any STL or 3MF (`check_stl.py`), a hole finder (`find_holes.py`), export and mesh check, spinner family, stills renderer, mesh-check demo, glass scene, voxel solid, and `code/under-the-hood/` (box with a hole, headless Blender render, three-round fix demo) |
 | `assets/` | Images and the diagram sources (`.mmd`) with their rendered SVGs |
 | `site/` | A script that builds a static web version from the files above |
 

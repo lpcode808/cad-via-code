@@ -24,7 +24,10 @@ def unit_hint(measured, target):
 
 def check(path, size=None, bodies=1, volume=None, tol=0.05, volume_pct=0.5):
     """Return rows of (name, target, measured, ok). ok is None when there was no target to compare with."""
-    m = trimesh.load(path, force="mesh")
+    try:
+        m = trimesh.load(path, force="mesh")
+    except Exception as e:                      # a STEP file or half a download each raise something different
+        return [("file opens as a mesh", "STL or 3MF", f"no ({type(e).__name__}). Export or download it again", False)]
     if len(m.faces) == 0:
         return [("file has triangles", ">0", 0, False)]
     # repair=False: only count the pieces. The default tries to fill holes, which crashes on an open mesh without networkx.
@@ -41,7 +44,7 @@ def check(path, size=None, bodies=1, volume=None, tol=0.05, volume_pct=0.5):
         rows[-1] = (*rows[-1][:2], f"{rows[-1][2]}{unit_hint(ext, np.array(size, float))}", ok)
     v = float(m.volume) if m.is_volume else None
     ok = None if volume is None else v is not None and abs(v - volume) <= volume * volume_pct / 100
-    rows.append(("volume mm3", volume, "n/a, the mesh is open" if v is None else round(v, 1), ok))
+    rows.append(("volume mm3", volume, "n/a, not a closed solid" if v is None else round(v, 1), ok))
     return rows
 
 
