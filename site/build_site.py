@@ -40,7 +40,11 @@ def fix_md_links(body):
         path, frag = m.group(1), m.group(2) or ''
         if path in ('README', '../README'): return f'href="{path[:-6]}index.html{frag}"'
         if '/' not in path and path in ROOT_PAGES: return f'href="{path.lower()}.html{frag}"'
-        if path.startswith('guide/') or path.startswith('../guide/'): return f'href="{path}.html{frag}"'
+        if path.startswith(('guide/', '../guide/')):
+            path = re.sub(r'(guide/)0([1-9]-)', r'\1\2', path)
+            return f'href="{path}.html{frag}"'
+        if path.startswith(('tools/', '../tools/')):
+            return f'href="{path}.html{frag}"'
         return m.group(0)
     return re.sub(r'href="([^":]+)\.md(#[^"]*)?"', one, body)
 def figure(body):

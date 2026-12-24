@@ -18,7 +18,7 @@ A simplified spinner family and a clearance plate are built from code in `code/s
 
 ![A pale plate with four round pins in four holes, the gap growing from left to right](assets/clearance_plate.png "The clearance plate: four pins, four gaps.")
 
-These are illustrations. The printed first version of the spinner is not in this repository, and the numbers in the pictures have not been printed. See [Visuals](visuals.md) and [recipe 12](recipes.md).
+These are illustrations. The printed first version of the spinner is not in this repository, and the numbers in the pictures have not been printed. See [Visuals](visuals.md) and [recipe 13](recipes.md).
 
 ## Not shown
 

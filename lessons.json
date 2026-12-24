@@ -400,7 +400,7 @@
     "stage": 3,
     "tool": "blender",
     "conf": "tentative",
-    "instruction": "Export 3MF from the CAD phase. In build123d use Mesher(): m = Mesher(). M.add_shape(part). M.write(\"out.3mf\"), which writes unit=\"millimeter\". Blender 5.2's built-in mesh exporters were STL, OBJ and PLY.",
+    "instruction": "Export 3MF from the CAD phase. In build123d use Mesher(): m = Mesher(). m.add_shape(part). m.write(\"out.3mf\"), which writes unit=\"millimeter\". Blender 5.2's built-in mesh exporters were STL, OBJ and PLY.",
     "why": "Colours and units need 3MF. build123d has no export_3mf. The Mesher path was verified to write millimetre units.",
     "tested_on": "as of Blender 5.2"
   },
@@ -499,7 +499,7 @@
     "stage": 4,
     "tool": "mesh",
     "conf": "confirmed",
-    "instruction": "Clearance beats tessellation. Holes mesh slightly narrow The narrowest width of an n-sided hole is d times cos(pi/n), and a 5 mm hole came out 4.964 mm on one mesh. A printer then closes a hole by a further 0.1 to 0.3 mm.",
+    "instruction": "Clearance beats tessellation. Holes mesh slightly narrow. The narrowest width of an n-sided hole is d times cos(pi/n), and a 5 mm hole came out 4.964 mm on one mesh. A printer then closes a hole by a further 0.1 to 0.3 mm.",
     "why": "A 0.01 mm export tolerance only changed the triangle count from 2,972 to 3,352. The print is the bigger effect.",
     "tested_on": "one part measured. One printed hole measured 0.13 to 0.20 mm undersize"
   },

@@ -52,7 +52,7 @@
 - **For a quick first generation use Python with Manifold for booleans and trimesh for measuring, validating and exporting.** `[tentative]` (L76)
   - Why: It produced a fused printable body and an editable script in about 8 minutes.
   - Tested on: one project.
-- **Clearance beats tessellation. Holes mesh slightly narrow The narrowest width of an n-sided hole is d times cos(pi/n), and a 5 mm hole came out 4.964 mm on one mesh. A printer then closes a hole by a further 0.1 to 0.3 mm.** `[confirmed]` (L77)
+- **Clearance beats tessellation. Holes mesh slightly narrow. The narrowest width of an n-sided hole is d times cos(pi/n), and a 5 mm hole came out 4.964 mm on one mesh. A printer then closes a hole by a further 0.1 to 0.3 mm.** `[confirmed]` (L77)
   - Why: A 0.01 mm export tolerance only changed the triangle count from 2,972 to 3,352. The print is the bigger effect.
   - Tested on: one part measured. One printed hole measured 0.13 to 0.20 mm undersize.
 - **Write a read-only mesh report (faces, bodies, watertight, volume, size, hash) at each freeze so versions can be diffed.** `[tentative]` (L78)

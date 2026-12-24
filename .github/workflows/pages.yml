@@ -27,10 +27,20 @@ jobs:
           python-version: "3.x"
 
       - name: Install dependencies
-        run: pip install -r site/requirements.txt
+        run: |
+          pip install -r site/requirements.txt playwright
+          python3 -m playwright install chromium
+
+      - name: Verify lessons sync and link rewrites
+        run: python3 site/check_sync.py
+        working-directory: ${{ github.workspace }}
 
       - name: Build public site
         run: python3 site/build_site.py
+        working-directory: ${{ github.workspace }}
+
+      - name: Run site shortcut and link tests
+        run: python3 site/test_shortcuts.py
         working-directory: ${{ github.workspace }}
 
       - name: Configure Pages

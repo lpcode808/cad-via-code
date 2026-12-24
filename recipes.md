@@ -465,7 +465,7 @@ if __name__ == '__main__':
     (OUT / 'voxel_report.json').write_text(json.dumps(report, indent=1)); print(report)
 ```
 
-## 11. Export and mesh check in one script (tested)
+## 12. Export and mesh check in one script (tested)
 
 Paste this. It builds a block with a hole in CadQuery, exports an STL, re-opens the file with trimesh and prints PASS or FAIL for seven checks. It was run with CadQuery 2.8.0 and trimesh 5.1.1 and all seven passed. A second run with a wrong target size printed FAIL for the size check and exited with code 1. The same file is `code/export_and_check.py`.
 
@@ -505,7 +505,7 @@ if not all(checks.values()):
 
 Change `TARGET` and the part, then run it again. Read the file back, as the script does. A check on the CadQuery object in memory can pass while the exported file is wrong (L130).
 
-## 12. A spinner family and a clearance plate from CadQuery (tested, not printed)
+## 13. A spinner family and a clearance plate from CadQuery (tested, not printed)
 
 Paste this to rebuild the three exported files and the stills.
 
@@ -525,7 +525,7 @@ python code/render_stills.py
 
 The plate has 5 bodies on purpose: the plate and four loose pins. Everything in this recipe is a simplified illustration. It is not the printed spinner, and none of it has been printed. `render_stills.py` uses Cycles on the CPU with 96 samples and no denoising. See [Visuals](visuals.md) for the pictures.
 
-## 13. A bad mesh and the fixed one (tested)
+## 14. A bad mesh and the fixed one (tested)
 
 Paste this to see the check fail and then pass.
 

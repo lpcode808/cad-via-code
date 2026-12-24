@@ -87,7 +87,7 @@ Lessons are grouped by the stage where you will need them. Each has a confidence
 - **Do booleans with the EXACT or MANIFOLD solver, make cutters overshoot by 1 mm, and compare the volume with the plan.** `[tentative]` (L58)
   - Why: The FLOAT solver with a flush cutter left 6 non-manifold edges and half the volume missing.
   - Tested on: tested.
-- **Export 3MF from the CAD phase. In build123d use Mesher(): m = Mesher(). M.add_shape(part). M.write("out.3mf"), which writes unit="millimeter". Blender 5.2's built-in mesh exporters were STL, OBJ and PLY.** `[tentative]` (L59)
+- **Export 3MF from the CAD phase. In build123d use Mesher(): m = Mesher(). m.add_shape(part). m.write("out.3mf"), which writes unit="millimeter". Blender 5.2's built-in mesh exporters were STL, OBJ and PLY.** `[tentative]` (L59)
   - Why: Colours and units need 3MF. build123d has no export_3mf. The Mesher path was verified to write millimetre units.
   - Tested on: as of Blender 5.2.
 - **Build emblems from simple clean shapes. Font outlines overlap themselves and confuse booleans.** `[tentative]` (L60)
