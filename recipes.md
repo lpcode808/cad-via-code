@@ -50,6 +50,7 @@ The same `finish.py` also runs under the bpy wheel. Check the log for `Traceback
 | Exit code 0, no STL, or a "success" that did no work | The Blender app exits 0 on a Python exception unless told otherwise | Pass `--python-exit-code 1`. Search the log for `Traceback` and `REPORT`. |
 | An extra 12 triangles and 1 mm of height in the STL | The default cube, camera and light were still in the scene | Clear the scene first (`read_factory_settings(use_empty=True)`) and export with `export_selected_objects=True`. |
 | `ModuleNotFoundError: No module named 'networkx'` from a mesh check | The mesh is open, and trimesh tried to repair it while counting bodies | The mesh has failed. Count with `mesh.split(only_watertight=False, repair=False)`, which reports instead of repairing. |
+| `FAIL pinched points` from `check_stl.py` | Two parts of the shape touch at one point only. It is one body on paper and falls apart in the hand | Overlap them by at least 0.4 mm, then `union` them. |
 | `pip install bpy` finds nothing | The wheel does not match this Python | Use Python 3.13 for bpy 5.2.2, or run the Blender app instead. If the download site is blocked, the package manager may give 4.0.2. |
 | 6 non-manifold edges and about half the volume missing after a boolean | The FLOAT solver with a flush cutter | Use the EXACT or MANIFOLD solver, make cutters overshoot by 1 mm, and compare the volume with the plan. |
 | `EGL Error` or `GL Error (0x3009)` in the log, but the PNG was saved | No GPU. The message is harmless | Do not treat it as a failed render. |
@@ -492,6 +493,7 @@ part = (cq.Workplane("XY").box(*TARGET, centered=(True, True, False))
 cq.exporters.export(part, "part.stl", tolerance=0.01, angularTolerance=0.05)
 
 mesh = trimesh.load("part.stl")      # re-open the file, not the CadQuery object
+mesh.update_faces((mesh.faces != mesh.faces[:, [1, 2, 0]]).all(axis=1))      # drop the zero-size triangles CadQuery leaves on domes and cones
 size = mesh.extents
 checks = {
     "watertight": bool(mesh.is_watertight),
@@ -500,12 +502,12 @@ checks = {
     "one body": len(mesh.split(only_watertight=False, repair=False)) == 1,
     "size matches target": bool(np.allclose(size, TARGET, atol=TOL)),
     "sits on the bed (min z = 0)": abs(mesh.bounds[0][2]) < 1e-6,
-    "volume matches the hand sum": bool(mesh.is_volume and abs(mesh.volume - EXPECT_VOLUME) < 0.005 * EXPECT_VOLUME),
+    "volume matches the hand sum": bool(mesh.is_volume and abs(mesh.volume - EXPECT_VOLUME) < 0.001 * EXPECT_VOLUME),
 }
 for name, ok in checks.items():
     print(("PASS " if ok else "FAIL ") + name)
 print(f"size {size.round(2).tolist()} mm, volume {mesh.volume:.1f} mm3")
-print("not checked here: wall thickness, overhangs, clearance, strength")
+print("not checked here: where the holes are, wall thickness, overhangs, clearance, strength")
 if not all(checks.values()):
     raise SystemExit("mesh check failed: fix the model before slicing")
 ```

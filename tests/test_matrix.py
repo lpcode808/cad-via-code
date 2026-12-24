@@ -1,4 +1,4 @@
-"""Test matrix: six hardening patches plus boundary meshes. Put this file in tests/ and run
+"""Test matrix: the hardening patches plus boundary and adversarial meshes. Put this file in tests/ and run
   python -m pytest -q tests/test_matrix.py -rx
 The render rows need Blender: the bpy wheel (Python 3.13) or the blender app on the path. Without either they are skipped.
 xfail rows are known gaps: a wrong part that check_stl.py passes. They are strict, so closing a gap turns the row red until you update it."""
@@ -49,10 +49,19 @@ def save(part, path, ang=0.05):
 
 
 # ---------- the checker ----------
+def known(args):
+    """Leave out options an older checker does not have, so the same bad part can be tried on every version."""
+    src = (CODE / "check_stl.py").read_text() if (CODE / "check_stl.py").exists() else ""
+    keep, use = [], True
+    for a in args:
+        if str(a).startswith("--"): use = f'"{a}"' in src or not src
+        if use: keep.append(a)
+    return keep
+
 def gate(path, *args):
     """Run the checker in this process. Returns (exit code, text), or ("CRASH", error).
     On a copy without check_stl.py it runs the older check in export_and_check.py, so both can be compared."""
-    out = io.StringIO()
+    out, args = io.StringIO(), known(args)
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
         try:
             if (CODE / "check_stl.py").exists():
@@ -126,14 +135,169 @@ def test_p01_trap_correct_disc_fails_when_exported_coarsely(tmp_path, d):
     code, out = gate(save(disc(d), tmp_path / "part.stl", ang=0.1), "--size", d, d, 8)
     assert code == 1 and "size" in out, f"exit {code}\n{out}"
 
-GAPS = {
-    "hole moved 12 mm, still inside": (lambda: plate(at=(12, 0)), sized(SMALL)),
-    "hole 7 mm deep in 8 mm": (lambda: plate(depth=7), sized(SMALL)),
-    "hole breaks through the side": (lambda: plate(at=(18, 0)), sized(SMALL)),
-    "hole missing, 320 mm part, default tolerance": (lambda: plate(BIG320, hole=False), sized(BIG320)),
-    "hole missing, 400 mm part, default tolerance": (lambda: plate(BIG400, hole=False), sized(BIG400)),
-    "non-manifold: one body pinched to a point": (pinch, []),
+def run(script, *args, cwd, **kw):
+    return subprocess.run([sys.executable, str(script), *map(str, args)], cwd=cwd, capture_output=True, text=True, **kw)
+
+
+# ---------- closing the gaps (patch 08) ----------
+def hole(*spec): return ["--hole", *spec]
+
+def solid(size, *cuts):
+    """A block with round holes, each (width, x, y) or (width, x, y, depth from the top)."""
+    b = plate(size, hole=False)
+    for d, x, y, *depth in cuts: b = b.cut(cq.Workplane("XY").workplane(offset=size[2] - (depth[0] if depth else size[2])).center(x, y).circle(d / 2).extrude(size[2]))
+    return b
+
+def grid(skip=0): return [(6, -165 + 30 * i, -75 + 30 * j) for i in range(12) for j in range(6)][skip:]
+
+def dome(r=20): return cq.Workplane("XY").sphere(r).intersect(cq.Workplane("XY").box(3 * r, 3 * r, 3 * r, centered=(True, True, False)))
+
+def cone(r1, r2, h, z=0): return cq.Workplane(obj=cq.Solid.makeCone(r1, r2, h)).translate((0, 0, z))
+
+def grown(m, k): m = m.copy(); m.apply_scale(k); m.apply_translation((0, 0, -m.bounds[0][2])); return m
+
+def on_bed(m): return grown(m, 1)
+
+def horn(): return on_bed(trimesh.creation.torus(5, 5, major_sections=48, minor_sections=48))      # a ring whose hole has shrunk to a point
+
+def ring(big, small): return cq.Workplane("XZ").center(big, 0).circle(small).revolve(360, (-big, 0, 0), (-big, 1, 0)).translate((0, 0, small))
+
+def cup(): return cq.Workplane("XY").circle(40).extrude(90).faces(">Z").shell(-2)
+
+SHAPES = {  # volume taken from the CAD model itself, so any FAIL is a false alarm
+    "cup": cup, "ring": lambda: ring(20, 5), "300 mm dome": lambda: dome(150), "200 mm pipe": lambda: cq.Workplane("XY").circle(100).circle(96).extrude(200),
+    "circle blended to a square": lambda: cq.Workplane("XY").circle(20).workplane(offset=40).rect(20, 20).loft(),
+    "ellipse": lambda: cq.Workplane("XY").ellipse(60, 25).extrude(10),
+    "house with a 10 degree roof": lambda: cq.Workplane("XZ").polyline([(0, 0), (100, 0), (100, 10), (50, 18.8), (0, 10)]).close().extrude(100),
 }
+
+WAS_GAP = {  # the six gap rows of the 69-row matrix. Same parts and same commands, except that the moved hole now has a --hole to be compared with
+    "hole moved 12 mm, still inside": (lambda: plate(at=(12, 0)), sized(SMALL, *hole(6, 0, 0)), "FAIL hole 6 at (0, 0)"),
+    "hole 7 mm deep in 8 mm": (lambda: plate(depth=7), sized(SMALL), "FAIL volume"),
+    "hole breaks through the side": (lambda: plate(at=(18, 0)), sized(SMALL), "FAIL volume"),
+    "hole missing, 320 mm part, default tolerance": (lambda: plate(BIG320, hole=False), sized(BIG320), "FAIL volume"),
+    "hole missing, 400 mm part, default tolerance": (lambda: plate(BIG400, hole=False), sized(BIG400), "FAIL volume"),
+    "non-manifold: one body pinched to a point": (lambda: on_bed(pinch()), [], "FAIL pinched points"),
+}
+ATTACKS = {  # harder versions of the same faults
+    "missing: 3 mm hole, 400 mm part": (lambda: plate(BIG400, hole=False), ["--volume", 639943.5], "FAIL volume"),
+    "missing: 6 mm hole, 400 mm disc": (lambda: disc(400), ["--volume", 1005083.8], "FAIL volume"),
+    "missing: 1 hole of 72, 400 mm part": (lambda: solid(BIG400, *grid(1)), ["--volume", 623714.0], "FAIL volume"),
+    "missing: 1 hole of 72, 400 mm part, by position": (lambda: solid(BIG400, *grid(1)), sum([hole(*g) for g in grid()], []), "FAIL hole 6 at (-165, -75)"),
+    "missing: same volume cut out elsewhere": (lambda: plate(hole=False).cut(cq.Workplane("XY").box(5.655, 5, 8).translate((20 - 5.655 / 2, 7.5, 4))), sized(SMALL, *hole(6, 0, 0)), "FAIL hole"),
+    "moved: 0.1 mm": (lambda: plate(at=(0.1, 0)), sized(SMALL, *hole(6, 0, 0)), "FAIL hole"),
+    "moved: 5 mm, 400 mm part": (lambda: plate(BIG400, at=(155, 0)), sized(BIG400, *hole(6, 150, 0)), "FAIL hole"),
+    "moved: mirrored to the other side": (lambda: plate(at=(-12, 0)), sized(SMALL, *hole(6, 12, 0)), "FAIL hole"),
+    "moved: 3 mm and 6 mm holes swapped": (lambda: solid(SMALL, (3, 10, 0), (6, -10, 0)), [*hole(6, 10, 0), *hole(3, -10, 0)], "FAIL hole 6 at (10, 0)"),
+    "moved: square plate turned a quarter": (lambda: solid((40, 40, 8), (6, 0, 10)), ["--size", 40, 40, 8, *hole(6, 10, 0)], "FAIL hole"),
+    "depth: 0.1 mm floor left": (lambda: plate(depth=7.9), hole(6, 0, 0), "FAIL hole"),
+    "depth: 0.2 mm skin across the middle": (lambda: plate().union(cq.Workplane("XY").workplane(offset=4).circle(3).extrude(0.2)), hole(6, 0, 0), "blocked from 4.00 to 4.20"),
+    "depth: 5 mm deep from the wrong side": (lambda: plate(depth=5).rotate((0, 0, 4), (1, 0, 4), 180), hole(6, 0, 0, 5), "FAIL hole"),
+    "depth: 0.3 mm too deep": (lambda: plate(depth=5.3), hole(6, 0, 0, 5), "FAIL hole"),
+    "shape: square hole of the same width": (lambda: plate(hole=False).faces(">Z").workplane().rect(6, 6).cutThruAll(), hole(6, 0, 0), "FAIL hole"),
+    "side: breaks through by 0.1 mm": (lambda: plate(at=(17.1, 0)), hole(6, 17.1, 0), "FAIL hole"),
+    "pinch: 400 mm part": (lambda: grown(pinch(), 170), [], "FAIL pinched points"),
+    "pinch: ring whose hole shrank to a point": (horn, [], "FAIL pinched points"),
+}
+GOOD = {  # correct parts that a stricter checker could wrongly reject
+    "through hole": (lambda: plate(), sized(SMALL, *hole(6, 0, 0))),
+    "blind hole, 5 mm deep": (lambda: plate(depth=5), hole(6, 0, 0, 5)),
+    "hole from below, 5 mm deep": (lambda: plate(depth=5).rotate((0, 0, 4), (1, 0, 4), 180), hole(6, 0, 0, -5)),
+    "sideways hole": (lambda: plate(hole=False).faces(">X").workplane(centerOption="CenterOfBoundBox").hole(4), ["--axis", "x", *hole(4, 0, 4)]),
+    "hole with a chamfered mouth": (lambda: plate().faces(">Z").edges("%CIRCLE").chamfer(0.5), hole(6, 0, 0)),
+    "counterbored hole": (lambda: plate(hole=False).faces(">Z").workplane().cboreHole(6, 10, 5), hole(6, 0, 0)),
+    "hole beside a 40 mm tower": (lambda: plate().union(cq.Workplane("XY").box(6, 6, 40, centered=(True, True, False)).translate((15, 0, 0))), hole(6, 0, 0)),
+    "off-centre hole through a dome": (lambda: dome().cut(cq.Workplane("XY").center(10, 0).circle(3).extrude(60)), hole(6, 10, 0)),
+    "72 holes, 400 mm part": (lambda: solid(BIG400, *grid()), ["--volume", 623714.0, *sum([hole(*g) for g in grid()], [])]),
+    "400 mm part, default tolerance": (lambda: plate(BIG400), sized(BIG400)),
+    "400 mm disc, default tolerance": (lambda: disc(400), ["--volume", 1005309.6]),
+    "dome": (dome, ["--volume", 16755.2]),
+    "cone": (lambda: cone(20, 0, 40), ["--volume", 16755.2]),
+    "block with every edge rounded": (lambda: plate(hole=False).edges().fillet(2), []),
+    "hand sum used 3.14 for a small hole": (lambda: plate(), ["--volume", 6173.9]),
+}
+
+@pytest.mark.parametrize("name", WAS_GAP)
+def test_p08_was_a_gap(tmp_path, name):
+    part, args, say = WAS_GAP[name]
+    code, out = gate(save(part(), tmp_path / "part.stl"), *args)
+    assert code == 1 and say in out, f"exit {code}\n{out}"
+
+@pytest.mark.parametrize("name", ATTACKS)
+def test_p08_attack(tmp_path, name):
+    part, args, say = ATTACKS[name]
+    code, out = gate(save(part(), tmp_path / "part.stl"), *args)
+    assert code == 1 and say in out, f"exit {code}\n{out}"
+
+@pytest.mark.parametrize("name", GOOD)
+def test_p08_no_false_alarm(tmp_path, name):
+    part, args = GOOD[name]
+    code, out = gate(save(part(), tmp_path / "part.stl"), *args)
+    assert code == 0, f"exit {code}\n{out}"
+
+@pytest.mark.parametrize("ang", [0.1, 0.2])
+@pytest.mark.parametrize("name", SHAPES)
+def test_p08_exact_volume_is_accepted(tmp_path, name, ang):
+    part = SHAPES[name]()
+    code, out = gate(save(part, tmp_path / "part.stl", ang), "--volume", part.val().Volume()); assert "PASS volume" in out, out
+
+def test_p08_moved_hole_without_a_target_is_a_skip_not_a_silent_pass(tmp_path):
+    code, out = gate(save(plate(at=(12, 0)), tmp_path / "part.stl"), *sized(SMALL))
+    assert code == 0 and "SKIP holes not in your list" in out and "at (12.00, 0.00)" in out, out
+
+SUMS = {  # correct parts with a rough hand sum. The tight default rejects them; --volume-pct 0.5 is the way out
+    "3.14 for pi on a 100 mm disc": (lambda: disc(100), 62800, "3.1416"),
+    "1 mm rounded corners left out": (lambda: plate(hole=False).edges("|Z").fillet(1), 6400, "too little"),
+}
+
+@pytest.mark.parametrize("name", SUMS)
+def test_p08_trap_rough_hand_sum(tmp_path, name):
+    if not known(["--hole"]): pytest.skip("the 0.5 percent default lets a rough sum through")
+    part, volume, say = SUMS[name]
+    path = save(part(), tmp_path / "part.stl")
+    code, out = gate(path, "--volume", volume); assert code == 1 and say in out, out
+    assert gate(path, "--volume", volume, "--volume-pct", 0.5)[0] == 0
+
+@pytest.mark.parametrize("bad", [".hole(6.0, 7.0)", ".center(18, 0).hole(6.0)"], ids=["7 mm deep", "breaks the side"])
+def test_p08_quick_start_sample_near_miss(tmp_path, bad):
+    (tmp_path / "m.py").write_text((CODE / "export_and_check.py").read_text().replace(".hole(6.0)", bad))
+    r = run(tmp_path / "m.py", cwd=tmp_path)
+    assert r.returncode == 1 and "FAIL volume" in r.stdout, r.stdout + r.stderr[-300:]
+
+def test_p08_quick_start_sample_accepts_a_dome(tmp_path):
+    src = (CODE / "export_and_check.py").read_text(); i, j = src.index("part = "), src.index("cq.exporters")
+    src = src[:i] + "part = cq.Workplane('XY').sphere(20).intersect(cq.Workplane('XY').box(60, 60, 60, centered=(True, True, False)))\n" + src[j:]
+    (tmp_path / "m.py").write_text(src.replace("(40.0, 20.0, 8.0) ", "(40.0, 40.0, 20.0) ").replace("= 6173.8", "= 16755.2"))
+    r = run(tmp_path / "m.py", cwd=tmp_path); assert r.returncode == 0, r.stdout + r.stderr[-300:]
+
+FINDER = {  # name: (part, how many holes are listed over the three cuts)
+    "0.1 mm floor left": (lambda: plate(depth=7.9), 2),
+    "0.1 mm lid left": (lambda: plate(depth=7.9).rotate((0, 0, 4), (1, 0, 4), 180), 2),
+    "loose block inside a C shape is not a hole": (lambda: plate((40, 40, 8), hole=False).cut(cq.Workplane("XY").box(30, 30, 20)).cut(cq.Workplane("XY").box(20, 10, 20).translate((15, 0, 0))).union(cq.Workplane("XY").box(8, 8, 8, centered=(True, True, False))), 0),
+}
+
+@pytest.mark.parametrize("name", FINDER)
+def test_p08_find_holes(tmp_path, name):
+    part, count = FINDER[name]
+    r = run(CODE / "find_holes.py", save(part(), tmp_path / "part.stl"), cwd=tmp_path)
+    assert r.returncode == 0 and r.stdout.count("wide, centre") == count, r.stdout + r.stderr[-300:]
+
+
+# ---------- known gaps ----------
+def two(overlap, y=0): return plate((10, 10, 10), hole=False).union(plate((10, 10, 10), hole=False).translate((10 - overlap, y, 10 - overlap)))
+
+NECKS = {
+    "neck: blocks overlap 0.05 mm along an edge": (lambda: two(0.05), []),
+    "neck: blocks overlap 0.05 mm at a corner": (lambda: two(0.05, 9.95), []),
+    "neck: cones joined by a 0.1 mm tip": (lambda: cone(5, 0.05, 5).union(cone(0.05, 5, 5, z=5)), []),
+    "web: 0.05 mm between a hole and the side": (lambda: plate(at=(16.95, 0)), hole(6, 16.95, 0)),
+    "web: 0.2 mm between two holes": (lambda: solid(SMALL, (6, -3.1, 0), (6, 3.1, 0)), []),
+}
+UNSEEN = {
+    "neck: smooth hourglass, 0.1 mm waist": (lambda: cq.Workplane("XZ").lineTo(5, 0).threePointArc((0.05, 5), (5, 10)).lineTo(0, 10).close().revolve(360, (0, 0, 0), (0, 1, 0)), []),
+    "neck: blocks joined by a 0.2 mm wire": (lambda: plate((10, 10, 10), hole=False).union(plate((10, 10, 10), hole=False).translate((13, 0, 0))).union(cq.Workplane("YZ").center(0, 5).circle(0.1).extrude(13)), []),
+}
+GAPS = {**NECKS, **UNSEEN}
 
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason="known gap: the checker passes this wrong part")
 @pytest.mark.parametrize("name", GAPS)
@@ -141,11 +305,7 @@ def test_gap_checker(tmp_path, name):
     part, args = GAPS[name]
     code, out = gate(save(part(), tmp_path / "part.stl"), *args)
     if code == "CRASH": pytest.fail(out)
-    bad = [l for l in out.splitlines() if l.startswith("FAIL") and "min z" not in l and "z = 0" not in l]     # the pinch mesh floats on purpose
-    assert bad, out
-
-def run(script, *args, cwd, **kw):
-    return subprocess.run([sys.executable, str(script), *map(str, args)], cwd=cwd, capture_output=True, text=True, **kw)
+    assert code == 1, out
 
 @pytest.fixture(scope="session")
 def code(tmp_path_factory):

@@ -14,7 +14,7 @@ CAD via code is a set of notes on getting an AI assistant to design a 3D-printab
 1. Pick where the assistant runs. A cloud chat needs nothing installed. A local agent runs on your own computer and can use your files. The [decision flow](assets/diagrams/decision.svg) has the details.
 2. Copy a starter prompt below and fill in the part and the size.
 3. Save the script the assistant gives you. Run it, or let the agent run it. If you run it yourself, do the one-time setup below first.
-4. Check the exported file, not the assistant's report. Open [check_stl.py](https://github.com/lpcode808/cad-via-code/blob/main/code/check_stl.py), press "Download raw file" (your browser's Save Page saves a web page instead), and put it next to the STL. Run `python check_stl.py part_v1.stl --size 40 20 8 --volume 6173.8` with your own size and a volume you worked out by hand. Every line should say PASS. SKIP means you gave no number to compare with. For a part with holes, also run [find_holes.py](https://github.com/lpcode808/cad-via-code/blob/main/code/find_holes.py): the checker cannot see a hole in the wrong place, or a missing hole that is small for the part.
+4. Check the exported file, not the assistant's report. Open [check_stl.py](https://github.com/lpcode808/cad-via-code/blob/main/code/check_stl.py), press "Download raw file" (your browser's Save Page saves a web page instead), and put it next to the STL. Run `python check_stl.py part_v1.stl --size 40 20 8 --volume 6173.8 --hole 6 0 0` with your own size, a volume you worked out by hand, and one `--hole WIDTH X Y` for each round hole. Every line should say PASS. SKIP means you gave no number to compare with: the checker cannot tell that a hole is in the wrong place unless you say where it belongs. To list the holes in a file, run [find_holes.py](https://github.com/lpcode808/cad-via-code/blob/main/code/find_holes.py).
 5. Go through the checklist. Slice and print only when every line passes. The script cannot see thin walls, overhangs or tight clearances. The slicer preview can.
 
 ### One-time setup on your own computer
@@ -109,6 +109,7 @@ part = (cq.Workplane("XY").box(*TARGET, centered=(True, True, False))
 cq.exporters.export(part, "part.stl", tolerance=0.01, angularTolerance=0.05)
 
 mesh = trimesh.load("part.stl")      # re-open the file, not the CadQuery object
+mesh.update_faces((mesh.faces != mesh.faces[:, [1, 2, 0]]).all(axis=1))      # drop the zero-size triangles CadQuery leaves on domes and cones
 size = mesh.extents
 checks = {
     "watertight": bool(mesh.is_watertight),
@@ -117,12 +118,12 @@ checks = {
     "one body": len(mesh.split(only_watertight=False, repair=False)) == 1,
     "size matches target": bool(np.allclose(size, TARGET, atol=TOL)),
     "sits on the bed (min z = 0)": abs(mesh.bounds[0][2]) < 1e-6,
-    "volume matches the hand sum": bool(mesh.is_volume and abs(mesh.volume - EXPECT_VOLUME) < 0.005 * EXPECT_VOLUME),
+    "volume matches the hand sum": bool(mesh.is_volume and abs(mesh.volume - EXPECT_VOLUME) < 0.001 * EXPECT_VOLUME),
 }
 for name, ok in checks.items():
     print(("PASS " if ok else "FAIL ") + name)
 print(f"size {size.round(2).tolist()} mm, volume {mesh.volume:.1f} mm3")
-print("not checked here: wall thickness, overhangs, clearance, strength")
+print("not checked here: where the holes are, wall thickness, overhangs, clearance, strength")
 if not all(checks.values()):
     raise SystemExit("mesh check failed: fix the model before slicing")
 ```
