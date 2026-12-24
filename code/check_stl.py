@@ -13,7 +13,7 @@ import trimesh
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
-NOT_CHECKED = "wall thickness (only necks at inside corners and the edges of holes are), overhangs, clearance between parts, strength"
+NOT_CHECKED = "wall thickness (only necks and the edges of holes are), overhangs, clearance between parts, strength"
 
 
 def unit_hint(measured, target):
@@ -232,8 +232,60 @@ def thinnest_web(cuts, limit):
     return best
 
 
+def solid_spots(m, axis, height):
+    """The outer outlines in one cut, as (low corners, high corners). Quicker than outlines(), so it can run many times."""
+    normal, flat = np.eye(3)[axis], [i for i in range(3) if i != axis]
+    lines, face = trimesh.intersections.mesh_plane(m, normal, normal * height, return_faces=True)
+    if not len(lines):
+        return np.zeros((0, 2)), np.zeros((0, 2))
+    p = lines[:, :, flat]
+    ends = np.unique(np.round(p.reshape(-1, 2), 4), axis=0, return_inverse=True)[1].reshape(-1, 2)
+    n = ends.max() + 1
+    count, group = connected_components(coo_matrix((np.ones(len(ends)), ends.T), shape=(n, n)), directed=False)
+    group = group[ends[:, 0]]
+    low, high = np.full((count, 2), np.inf), np.full((count, 2), -np.inf)
+    np.minimum.at(low, group, p.min(axis=1))
+    np.maximum.at(high, group, p.max(axis=1))
+    away = ((p.mean(axis=1) - ((low + high) / 2)[group]) * m.face_normals[face][:, flat]).sum(axis=1)
+    solid = np.bincount(group, away * np.linalg.norm(p[:, 1] - p[:, 0], axis=1), count) > 0      # a hole's surface faces its own middle
+    return low[solid], high[solid]
+
+
+def thinnest_waist(m, limit):
+    """Slice the part in all three directions. A tiny outline that grows on both sides is a neck. If it ends on one side it is only a tip."""
+    best = []
+    for axis in range(3):
+        level = np.unique(np.round(m.vertices[:, axis], 2))
+        between = (level[:-1] + level[1:]) / 2                              # one cut per change of shape, so a short wire is not stepped over
+        between = between[np.linspace(0, len(between) - 1, min(32, len(between))).astype(int)]
+        even = level[0] + (np.arange(32) + 0.5) * (level[-1] - level[0]) / 32
+        for height in np.unique(np.append(between, even)) + 1.3e-4:
+            for low, high in zip(*solid_spots(m, axis, height)):
+                if (high - low).max() >= limit - 1e-3:
+                    continue
+                grows = 0
+                for step in (limit, -limit):
+                    a, b, h = low, high, height
+                    for _ in range(60):                                     # follow it for up to 60 small steps
+                        h += step
+                        lo, hi = solid_spots(m, axis, h)
+                        near = np.flatnonzero(((lo <= b + 1.5 * limit) & (hi >= a - 1.5 * limit)).all(axis=1))
+                        if not len(near):
+                            grows -= 1
+                            break
+                        i = near[(hi - lo)[near].max(axis=1).argmax()]
+                        a, b = lo[i], hi[i]
+                        if (b - a).max() >= limit:
+                            break
+                    grows += 1
+                if grows == 2:
+                    place = np.insert((low + high) / 2, axis, height) + 0.0
+                    best.append((float((high - low).max()), "a neck at ({:.1f}, {:.1f}, {:.1f})".format(*place)))
+    return best
+
+
 def thin_row(m, limit, cuts):
-    thin = min(thinnest_neck(m, limit) + thinnest_web(cuts, limit), default=None)
+    thin = min(thinnest_neck(m, limit) + thinnest_web(cuts, limit) + thinnest_waist(m, limit), default=None)
     return ("thinnest spot", f"{limit:g} or more", f"{thin[0]:.2f} at {thin[1]}" if thin else "nothing thinner found", thin is None)
 
 

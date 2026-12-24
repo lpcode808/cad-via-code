@@ -293,11 +293,38 @@ NECKS = {
     "web: 0.05 mm between a hole and the side": (lambda: plate(at=(16.95, 0)), hole(6, 16.95, 0)),
     "web: 0.2 mm between two holes": (lambda: solid(SMALL, (6, -3.1, 0), (6, 3.1, 0)), []),
 }
-UNSEEN = {
+def far(gap, size=10): b = plate((size, size, 10), hole=False); return b.union(b.translate((size + gap, 0, 0)))
+
+WAISTS = {
     "neck: smooth hourglass, 0.1 mm waist": (lambda: cq.Workplane("XZ").lineTo(5, 0).threePointArc((0.05, 5), (5, 10)).lineTo(0, 10).close().revolve(360, (0, 0, 0), (0, 1, 0)), []),
-    "neck: blocks joined by a 0.2 mm wire": (lambda: plate((10, 10, 10), hole=False).union(plate((10, 10, 10), hole=False).translate((13, 0, 0))).union(cq.Workplane("YZ").center(0, 5).circle(0.1).extrude(13)), []),
+    "neck: blocks joined by a 0.2 mm wire": (lambda: far(3).union(cq.Workplane("YZ").center(0, 5).circle(0.1).extrude(13)), []),
+    "neck: 2 mm long wire, 400 mm part": (lambda: far(2, 200).union(cq.Workplane("YZ").center(33, 5).circle(0.15).extrude(200)), []),
+    "neck: upright wire": (lambda: plate((10, 10, 10), hole=False).union(plate((10, 10, 10), hole=False).translate((0, 0, 13))).union(cq.Workplane("XY").circle(0.1).extrude(15)), []),
+    "neck: diagonal wire": (lambda: plate((10, 10, 10), hole=False).union(plate((10, 10, 10), hole=False).translate((14, 14, 14))).union(cq.Workplane(cq.Plane((0, 0, 5), normal=(1, 1, 1))).circle(0.1).extrude(24)), []),
 }
-GAPS = UNSEEN
+GAPS = {"join: blocks held by a 0.2 mm sheet, which could be a hinge": (lambda: far(3).union(cq.Workplane("XY").box(23, 10, 0.2).translate((6.5, 0, 5))), [])}
+
+# ---------- smooth necks and wires (patch 10) ----------
+@pytest.mark.parametrize("name", WAISTS)
+def test_p10_waist(tmp_path, name):
+    part, args = WAISTS[name]
+    path = save(part(), tmp_path / "part.stl")
+    code, out = gate(path, *args); assert code == 1 and "FAIL thinnest spot" in out, f"exit {code}\n{out}"
+    code, out = gate(path, *args, "--min-wall", 0); assert code == 0, out                  # nothing else is wrong with the part
+
+TIPS = {
+    "sharp cone beside a tower": (lambda: cone(10, 0, 40).union(plate((60, 60, 2), hole=False)).union(plate((8, 8, 60), hole=False).translate((14.5, 0, 0))), []),
+    "needle": (lambda: cone(2, 0, 40), []),
+    "0.3 mm hole": (lambda: plate((10, 10, 10), d=0.3), []),
+    "three domes on a plate": (lambda: plate((100, 40, 3), hole=False).union(cq.Workplane("XY").pushPoints([(-30, 0), (0, 0), (30, 0)]).sphere(8).intersect(plate((100, 40, 20), hole=False))), []),
+}
+
+@pytest.mark.parametrize("name", TIPS)
+def test_p10_no_false_alarm(tmp_path, name):
+    part, args = TIPS[name]
+    code, out = gate(save(part(), tmp_path / "part.stl"), *args)
+    assert code == 0, f"exit {code}\n{out}"
+
 
 # ---------- thin necks and webs (patch 09) ----------
 @pytest.mark.parametrize("name", NECKS)
