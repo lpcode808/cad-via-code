@@ -31,7 +31,7 @@ Two blocks that touch only along an edge look fine in a render. A slicer cannot 
 Each script writes next to itself. Copy the PNG files into `assets/` to update this page.
 
 ```bash
-python -m pip install cadquery trimesh numpy matplotlib manifold3d bpy
+python -m pip install cadquery trimesh numpy scipy matplotlib manifold3d bpy   # bpy needs Python 3.13 exactly
 python code/spinner_family.py       # writes the three STL files and prints the checks
 python code/render_stills.py        # renders the spinner and the plate
 python code/mesh_check_demo.py      # writes mesh_check.png

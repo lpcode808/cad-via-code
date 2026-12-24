@@ -68,7 +68,7 @@
   - Why: The gate reported 12 self-touching pairs on those slots. Simplifying the jaw cleared them. This is a mesh result, not a physical print.
   - Tested on: one boat model, sliced but not printed. Thin-wall checks also used on a stand.
 - **A default mesh deflection of 0.02 mm linear and 0.05 rad angular is finer than a 0.4 mm nozzle needs. For large simple shapes, 0.2 mm and 0.2 rad is enough and keeps the file smaller. Documented, not compared in a print.** `[tentative]` (L183)
-  - Why: An earlier stand test (L77) already showed that tightening tolerance from 0.5 mm to 0.01 mm barely changed the triangle count and does not fix a printed hole.
+  - Why: An earlier stand test (L77) already showed that tightening tolerance from 0.5 mm to 0.01 mm barely changed the triangle count and does not fix a printed hole. In CadQuery 2.8.0 the exporter scales the linear tolerance by the edge size, and the angular tolerance usually decides: a 30 mm disc gave 500 triangles at every linear setting from 1.0 to 0.001.
   - Tested on: tool guide, plus one measured mesh.
 - **When you slice the mesh for unsupported patches, judge the largest single patch, not the total area of all the specks. A big organic part collected 1.85 mm² of facet noise in 70 specks, with the largest only 0.64 mm². None of those specks needed support.** `[tentative]` (L193)
   - Why: Facet-angle tests also miss a tip that starts in mid-air and flag noise on marching-cubes surfaces. Layer sections avoid both. Verified on earlier parts including two printed spinners.

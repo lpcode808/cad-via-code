@@ -1283,7 +1283,7 @@
     "tool": "mesh",
     "conf": "tentative",
     "instruction": "A default mesh deflection of 0.02 mm linear and 0.05 rad angular is finer than a 0.4 mm nozzle needs. For large simple shapes, 0.2 mm and 0.2 rad is enough and keeps the file smaller. Documented, not compared in a print.",
-    "why": "An earlier stand test (L77) already showed that tightening tolerance from 0.5 mm to 0.01 mm barely changed the triangle count and does not fix a printed hole.",
+    "why": "An earlier stand test (L77) already showed that tightening tolerance from 0.5 mm to 0.01 mm barely changed the triangle count and does not fix a printed hole. In CadQuery 2.8.0 the exporter scales the linear tolerance by the edge size, and the angular tolerance usually decides: a 30 mm disc gave 500 triangles at every linear setting from 1.0 to 0.001.",
     "tested_on": "tool guide, plus one measured mesh"
   },
   {

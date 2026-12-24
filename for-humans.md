@@ -8,9 +8,31 @@ CAD via code is a set of notes on getting an AI assistant to design a 3D-printab
 
 1. Pick where the assistant runs. A cloud chat needs nothing installed. A local agent runs on your own computer and can use your files. The [decision flow](assets/diagrams/decision.svg) has the details.
 2. Copy a starter prompt below and fill in the part and the size.
-3. Save the script the assistant gives you. Run it, or let the agent run it.
-4. Run the check snippet on the exported file, not on the assistant's report.
-5. Go through the checklist. Slice and print only when every line passes.
+3. Save the script the assistant gives you. Run it, or let the agent run it. If you run it yourself, do the one-time setup below first.
+4. Check the exported file, not the assistant's report. Save [check_stl.py](https://github.com/lpcode808/cad-via-code/blob/main/code/check_stl.py) next to the STL and run `python check_stl.py part_v1.stl --size 40 20 8` with your own numbers. Every line should say PASS.
+5. Go through the checklist. Slice and print only when every line passes. The script cannot see thin walls, overhangs or tight clearances. The slicer preview can.
+
+### One-time setup on your own computer
+
+You need Python 3.11 to 3.14. The install takes about 1.7 GB of disk, so do it before a class, not during one. Run these one at a time in the folder you will work in.
+
+macOS or Linux:
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install cadquery trimesh numpy scipy networkx lxml
+```
+
+Windows PowerShell:
+
+```powershell
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install cadquery trimesh numpy scipy networkx lxml
+```
+
+If Windows refuses to run the activate script, use `.venv\Scripts\activate.bat` from a Command Prompt instead. Open a new terminal later and you only need the activate line again. No admin rights, or a Chromebook? Use a cloud chat for steps 1 to 3 and ask it to run `check_stl.py` and paste the output.
 
 ### Copy block 1: starter prompt for a cloud chat
 
@@ -62,7 +84,7 @@ blender -b --factory-startup --python-exit-code 1 -P script.py -- part.stl out.p
 
 ### Copy block 4: CadQuery export and mesh check
 
-Install once with `python -m pip install cadquery trimesh numpy`. Run it as `python export_and_check.py`. It exits with an error when a check fails. The same file is in `code/`.
+This one builds a sample block and then checks that block. Use it to see the whole loop, or as a template. To check a file you already have, use `check_stl.py` from step 4. Run it as `python export_and_check.py`. It exits with an error when a check fails. The same file is in `code/`.
 
 ```python
 """Build a part with CadQuery, export an STL, re-open the file and check the mesh.

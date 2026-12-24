@@ -84,15 +84,22 @@ If you are not sure, start in the cloud with a small part. Move to local when yo
 
 ### Set up the tools once
 
-Paste this to set up a project folder. The Blender line needs Blender installed, and the OpenSCAD line needs OpenSCAD.
+Do the one-time setup on the [home page](../README.md#for-humans) in your project folder. Then record what you installed:
 
 ```bash
-python -m venv .venv
-. .venv/bin/activate            # Windows: .venv\Scripts\activate
-python -m pip install cadquery trimesh numpy
 python -m pip freeze > requirements.txt
+```
+
+If you use OpenSCAD and have a `part.scad`, this exports it:
+
+```bash
 openscad -o part.stl part.scad
-blender -b --factory-startup --python-exit-code 1 -P script.py -- args
+```
+
+If you have Blender and a render script, this runs it without a window:
+
+```bash
+blender -b --factory-startup --python-exit-code 1 -P script.py -- part.stl out.png
 ```
 
 Notes on each tool:

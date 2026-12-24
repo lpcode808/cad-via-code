@@ -4,5 +4,6 @@ A lesson is an instruction first, then one line of why, then what it was tested 
 
 Never include anyone else's work without permission, the names of private individuals or organisations, credentials, private addresses or logos you do not own. Do not include a character or franchise model. Say what was and was not printed.
 
+Before you open a pull request, run `python -m pip install -r code/requirements.txt pytest`, then `python -m pytest -q tests` and `python site/check_sync.py --code-only`. If you change a script in `code/`, copy it into the docs that show it. The check tells you which.
 
 Licence: by contributing you agree your code is MIT and your text is CC BY 4.0, as in LICENSE and LICENSE-content.

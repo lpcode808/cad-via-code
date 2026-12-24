@@ -2,6 +2,8 @@
 
 Verbatim commands that ran, and the error next to its fix. A command is **tested** if it was executed in a sandbox and the result was checked. A command is **documented** if it comes from a tool guide and was not run in that chat. Nothing here was sent to a printer. On the site every code block has a Copy button.
 
+**Can I run it here?** Recipes 6 and 10 to 14 use files in this repository. Recipes 1, 3, 5, 7 and 8 record commands from other projects. They name scripts that are not in this repository (`part_b3d.py`, `finish.py`, `lib/cadpipe.py`, `mesh_report.py`, `render_house.py`, `svg_color_extrude.py`). Read them for the flags and the order of steps, or ask an agent to write the missing script.
+
 ## 1. Headless Blender, two-phase lab (tested)
 
 Phase 1 writes the solid, the mesh, and a plan file. Phase 2 imports the mesh, checks it against the plan, renders stills and exports the print file. Tested with build123d 0.13.0 and the bpy 5.2.2 LTS wheel on Python 3.13, no GPU. A later project used the same flags with the apt Blender 4.0.2 package when the download site was unreachable.
@@ -47,6 +49,7 @@ The same `finish.py` also runs under the bpy wheel. Check the log for `Traceback
 |---|---|---|
 | Exit code 0, no STL, or a "success" that did no work | The Blender app exits 0 on a Python exception unless told otherwise | Pass `--python-exit-code 1`. Search the log for `Traceback` and `REPORT`. |
 | An extra 12 triangles and 1 mm of height in the STL | The default cube, camera and light were still in the scene | Clear the scene first (`read_factory_settings(use_empty=True)`) and export with `export_selected_objects=True`. |
+| `ModuleNotFoundError: No module named 'networkx'` from a mesh check | The mesh is open, and trimesh tried to repair it while counting bodies | The mesh has failed. Count with `mesh.split(only_watertight=False, repair=False)`, which reports instead of repairing. |
 | `pip install bpy` finds nothing | The wheel does not match this Python | Use Python 3.13 for bpy 5.2.2, or run the Blender app instead. If the download site is blocked, the package manager may give 4.0.2. |
 | 6 non-manifold edges and about half the volume missing after a boolean | The FLOAT solver with a flush cutter | Use the EXACT or MANIFOLD solver, make cutters overshoot by 1 mm, and compare the volume with the plan. |
 | `EGL Error` or `GL Error (0x3009)` in the log, but the PNG was saved | No GPU. The message is harmless | Do not treat it as a failed render. |
@@ -514,7 +517,7 @@ Change `TARGET` and the part, then run it again. Read the file back, as the scri
 Paste this to rebuild the three exported files and the stills.
 
 ```bash
-python -m pip install cadquery trimesh numpy bpy
+python -m pip install cadquery trimesh numpy scipy bpy    # bpy needs Python 3.13 exactly
 python code/spinner_family.py
 python code/render_stills.py
 ```
