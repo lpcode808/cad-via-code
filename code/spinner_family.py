@@ -21,6 +21,7 @@ PEG_D = BEARING_ID - 0.4                               # 0.2 mm gap per side to 
 PEG_L = BEARING_W + 0.5
 PLATE_GAPS = [0.30, 0.40, 0.50, 0.60]                  # gap per side, one pin and hole per value
 PIN_D, PLATE_T = 6.0, 2.4
+DOT_D, DOT_PITCH = 1.5, 2.4                            # marker holes: 1 dot beside the first gap, 2 beside the second
 
 
 def disc(x, y, r, h, z=0.0):
@@ -54,10 +55,10 @@ def plate():
     for i, g in enumerate(PLATE_GAPS):
         x = (i - (n - 1) / 2) * pitch
         p = p.cut(disc(x, 0, PIN_D / 2 + g, PLATE_T))
-    pins = disc(0, 0, 0.001, 0.001)
-    for i in range(n):
-        pins = pins.union(disc((i - (n - 1) / 2) * pitch, 0, PIN_D / 2, PLATE_T))
-    return p.union(pins)
+        for k in range(i + 1):                         # dots on one edge only, so the plate cannot be read backwards
+            p = p.cut(disc(x + (k - i / 2) * DOT_PITCH, -depth / 2 + 2.2, DOT_D / 2, PLATE_T))
+        p = p.union(disc(x, 0, PIN_D / 2, PLATE_T))    # the loose pin
+    return p
 
 
 def export_and_check(name, shape, want_bodies):

@@ -16,7 +16,7 @@ The seat is 22.0 mm for a 608 bearing (22 mm outside, 8 mm bore, 7 mm wide). The
 
 ## A clearance plate
 
-![A pale rectangular plate with four round pins in four holes. The gap around each pin grows from left to right: 0.30, 0.40, 0.50 and 0.60 mm.](assets/clearance_plate.png "Four pins in four holes. The gap is the only thing that changes.")
+![A pale rectangular plate with four round pins in four holes. The gap around each pin grows from left to right: 0.30, 0.40, 0.50 and 0.60 mm.](assets/clearance_plate.png "Four pins in four holes. Only the gap changes. The dots count which gap is which.")
 
 The plate is 2.4 mm thick with 6 mm pins. The four pins are loose bodies, so the mesh check reports 5 bodies for this file, which is correct here. Print a plate like this, find the gap that moves freely without rattling, and write that number into the script (L91). The plate has not been printed.
 

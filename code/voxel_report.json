@@ -1,0 +1,12 @@
+{
+ "cells_filled_by_repair": 16,
+ "size_mm": [
+  24.0,
+  10.8,
+  6.0
+ ],
+ "volume_mm3": 1004.35,
+ "triangles": 15180,
+ "islands": 0,
+ "max_bridge_mm": 0.8
+}

@@ -11,6 +11,7 @@ import trimesh
 OUT = Path(__file__).resolve().parent
 PITCH = np.array([.4, .4, .2])
 SHAPE = (60, 30, 40)                       # 24.0 x 12.0 x 8.0 mm
+MAX_BRIDGE_MM = 1.6                        # longest unsupported reach allowed in one layer. Settle it on your printer.
 FACE6 = ndi.generate_binary_structure(3, 1)  # 6-connectivity
 
 def make_voxels():
@@ -76,7 +77,7 @@ def boundary_mesh(occ):
                 tri = [(q[0], q[2], q[1]), (q[0], q[3], q[2])] if flip else [(q[0], q[1], q[2]), (q[0], q[2], q[3])]
                 faces += tri
     v = np.array(verts, float) * PITCH
-    v[:, 1] -= SHAPE[1] * PITCH[1] / 2
+    v[:, 1] -= occ.shape[1] * PITCH[1] / 2
     return trimesh.Trimesh(v, np.array(faces), process=True)
 
 def validate(mesh, occ):
@@ -112,6 +113,7 @@ if __name__ == '__main__':
     mesh = boundary_mesh(occ)
     rep = validate(mesh, occ)
     if rep['islands']: raise ValueError(f"{rep['islands']} new islands")
+    if rep['max_bridge_mm'] > MAX_BRIDGE_MM: raise ValueError(f"bridge {rep['max_bridge_mm']} mm is over the {MAX_BRIDGE_MM} mm limit")
     mesh.export(OUT / 'voxel_solid.stl')
     back = trimesh.load(OUT / 'voxel_solid.stl')   # re-open and gate again
     assert back.is_watertight and back.is_volume

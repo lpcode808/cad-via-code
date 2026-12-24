@@ -340,7 +340,7 @@ Run it with `python glass_scene.py` in an environment that has the bpy wheel, or
 
 Origin: a roughly 150-line trimesh and scipy generator in a chat with an AI assistant. The first 192 lines and the validator were read. The run was **claimed**, not seen. This is a rewritten, smaller generator with the same ideas: a pitch that matches the nozzle and layer height, a well-composed repair pass, a vertex-fan check, a layer-by-layer island and bridge check, and a re-open check. Run with numpy 2.5.5, scipy 1.18.1 and trimesh 5.1.1.
 
-The test shape includes a block that touches the body only along an edge. Without the repair pass the mesh was not watertight and had 2 bodies, and the validator raised "not watertight". With the pass (16 cells filled) the mesh was watertight, one body, 24.0 by 10.8 by 6.0 mm, zero new islands, and a largest bridge of 0.8 mm. Nothing was printed.
+The test shape includes a block that touches the body only along an edge. Without the repair pass the mesh was not watertight and had 2 bodies, and the validator raised "not watertight". With the pass (16 cells filled) the mesh was watertight, one body, 24.0 by 10.8 by 6.0 mm, zero new islands, and a largest bridge of 0.8 mm. The script raises if a bridge is longer than `MAX_BRIDGE_MM` (L215, L216). Nothing was printed.
 
 ```python
 """Voxel solid -> manifold STL, with a well-composed repair pass and a validator.
@@ -356,6 +356,7 @@ import trimesh
 OUT = Path(__file__).resolve().parent
 PITCH = np.array([.4, .4, .2])
 SHAPE = (60, 30, 40)                       # 24.0 x 12.0 x 8.0 mm
+MAX_BRIDGE_MM = 1.6                        # longest unsupported reach allowed in one layer. Settle it on your printer.
 FACE6 = ndi.generate_binary_structure(3, 1)  # 6-connectivity
 
 def make_voxels():
@@ -421,7 +422,7 @@ def boundary_mesh(occ):
                 tri = [(q[0], q[2], q[1]), (q[0], q[3], q[2])] if flip else [(q[0], q[1], q[2]), (q[0], q[2], q[3])]
                 faces += tri
     v = np.array(verts, float) * PITCH
-    v[:, 1] -= SHAPE[1] * PITCH[1] / 2
+    v[:, 1] -= occ.shape[1] * PITCH[1] / 2
     return trimesh.Trimesh(v, np.array(faces), process=True)
 
 def validate(mesh, occ):
@@ -457,6 +458,7 @@ if __name__ == '__main__':
     mesh = boundary_mesh(occ)
     rep = validate(mesh, occ)
     if rep['islands']: raise ValueError(f"{rep['islands']} new islands")
+    if rep['max_bridge_mm'] > MAX_BRIDGE_MM: raise ValueError(f"bridge {rep['max_bridge_mm']} mm is over the {MAX_BRIDGE_MM} mm limit")
     mesh.export(OUT / 'voxel_solid.stl')
     back = trimesh.load(OUT / 'voxel_solid.stl')   # re-open and gate again
     assert back.is_watertight and back.is_volume
@@ -517,13 +519,13 @@ python code/spinner_family.py
 python code/render_stills.py
 ```
 
-`spinner_family.py` makes a three-lobed body with a 22.0 mm seat for a 608 bearing, a round cap with a 7.6 mm peg, and a plate with four pins in holes. The hole gaps are 0.30, 0.40, 0.50 and 0.60 mm. The script writes `spinner_body.stl`, `spinner_cap.stl` and `clearance_plate.stl`, re-opens each one and prints a `REPORT` line. The run gave:
+`spinner_family.py` makes a three-lobed body with a 22.0 mm seat for a 608 bearing, a round cap with a 7.6 mm peg, and a plate with four pins in holes. The hole gaps are 0.30, 0.40, 0.50 and 0.60 mm, marked by one, two, three and four dots so you can still tell them apart off the bed. The script writes `spinner_body.stl`, `spinner_cap.stl` and `clearance_plate.stl`, re-opens each one and prints a `REPORT` line. The run gave:
 
 | File | Bodies | Watertight | Volume (mm3) | Size (mm) |
 |---|---|---|---|---|
-| `spinner_body.stl` | 1 | yes | 9679.2 | 67.03 x 61.0 x 7.5 |
+| `spinner_body.stl` | 1 | yes | 9679.2 | 67.03 x 60.99 x 7.5 |
 | `spinner_cap.stl` | 1 | yes | 1753.2 | 30.0 x 29.99 x 9.5 |
-| `clearance_plate.stl` | 5 | yes, per body | 2421.9 | 60.8 x 17.2 x 2.4 |
+| `clearance_plate.stl` | 5 | yes, per body | 2379.6 | 60.8 x 17.2 x 2.4 |
 
 The plate has 5 bodies on purpose: the plate and four loose pins. Everything in this recipe is a simplified illustration. It is not the printed spinner, and none of it has been printed. `render_stills.py` uses Cycles on the CPU with 96 samples and no denoising. See [Visuals](visuals.md) for the pictures.
 
