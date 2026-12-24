@@ -64,7 +64,7 @@ def export_and_check(name, shape, want_bodies):
     path = OUT / f"{name}.stl"
     cq.exporters.export(shape, str(path), tolerance=0.01, angularTolerance=0.1)
     m = trimesh.load(path)                              # re-open the saved file
-    bodies = len(m.split(only_watertight=False))
+    bodies = len(m.split(only_watertight=False, repair=False))
     ok = (m.is_watertight and m.is_winding_consistent and m.is_volume
           and bodies == want_bodies and abs(m.bounds[0][2]) < 1e-6)
     print(f"REPORT {name}: watertight={m.is_watertight} winding={m.is_winding_consistent} "

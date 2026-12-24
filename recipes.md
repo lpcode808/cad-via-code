@@ -192,7 +192,7 @@ Re-open the saved STL and measure it with trimesh, not with the CAD tool's own r
 import trimesh
 m = trimesh.load("part.stl", force="mesh")
 # if the file is a scene, concatenate the bodies first
-print(m.is_watertight, m.is_winding_consistent, len(m.split(only_watertight=False)), m.volume, m.extents)
+print(m.is_watertight, m.is_winding_consistent, len(m.split(only_watertight=False, repair=False)), m.volume, m.extents)
 ```
 
 ## 7. text-to-solid CLI (tested)
@@ -427,7 +427,7 @@ def boundary_mesh(occ):
 def validate(mesh, occ):
     if not mesh.is_watertight: raise ValueError('not watertight')
     if not mesh.is_winding_consistent or not mesh.is_volume: raise ValueError('winding or signed volume failed')
-    if len(mesh.split(only_watertight=False)) != 1: raise ValueError('more than one body')
+    if len(mesh.split(only_watertight=False, repair=False)) != 1: raise ValueError('more than one body')
     adj = mesh.face_adjacency
     nbr = collections.defaultdict(set)
     for a, b in adj: nbr[int(a)].add(int(b)); nbr[int(b)].add(int(a))
@@ -473,17 +473,18 @@ Paste this. It builds a block with a hole in CadQuery, exports an STL, re-opens 
 """Build a part with CadQuery, export an STL, re-open the file and check the mesh.
 Install: python -m pip install cadquery trimesh numpy
 Run:     python export_and_check.py
-Units are millimetres. Edit TARGET and the part, then run again. Raises an error on any failed check."""
+Units are millimetres. Edit TARGET, EXPECT_VOLUME and the part, then run again. Raises an error on any failed check."""
 import cadquery as cq
 import numpy as np
 import trimesh
 
 TARGET = (40.0, 20.0, 8.0)          # expected X, Y, Z size in mm
 TOL = 0.05                          # allowed size error in mm
+EXPECT_VOLUME = 6173.8              # mm3, by hand: 40 x 20 x 8 = 6400, minus the 6 mm hole (226.2)
 
 part = (cq.Workplane("XY").box(*TARGET, centered=(True, True, False))
         .faces(">Z").workplane().hole(6.0))
-cq.exporters.export(part, "part.stl", tolerance=0.01, angularTolerance=0.1)
+cq.exporters.export(part, "part.stl", tolerance=0.01, angularTolerance=0.05)
 
 mesh = trimesh.load("part.stl")      # re-open the file, not the CadQuery object
 size = mesh.extents
@@ -491,14 +492,15 @@ checks = {
     "watertight": bool(mesh.is_watertight),
     "winding consistent": bool(mesh.is_winding_consistent),
     "is a solid volume": bool(mesh.is_volume),
-    "one body": len(mesh.split(only_watertight=False)) == 1,
+    "one body": len(mesh.split(only_watertight=False, repair=False)) == 1,
     "size matches target": bool(np.allclose(size, TARGET, atol=TOL)),
     "sits on the bed (min z = 0)": abs(mesh.bounds[0][2]) < 1e-6,
-    "volume is positive": mesh.volume > 0,
+    "volume matches the hand sum": bool(mesh.is_volume and abs(mesh.volume - EXPECT_VOLUME) < 0.005 * EXPECT_VOLUME),
 }
 for name, ok in checks.items():
     print(("PASS " if ok else "FAIL ") + name)
 print(f"size {size.round(2).tolist()} mm, volume {mesh.volume:.1f} mm3")
+print("not checked here: wall thickness, overhangs, clearance, strength")
 if not all(checks.values()):
     raise SystemExit("mesh check failed: fix the model before slicing")
 ```
@@ -530,7 +532,7 @@ The plate has 5 bodies on purpose: the plate and four loose pins. Everything in 
 Paste this to see the check fail and then pass.
 
 ```bash
-python -m pip install numpy trimesh matplotlib manifold3d
+python -m pip install numpy trimesh matplotlib manifold3d scipy
 python code/mesh_check_demo.py
 ```
 

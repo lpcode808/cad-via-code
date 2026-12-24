@@ -1,5 +1,5 @@
 """Show a bad mesh failing the check and the fixed mesh passing it. Writes mesh_check.png.
-Install: python -m pip install numpy trimesh matplotlib manifold3d
+Install: python -m pip install numpy trimesh matplotlib manifold3d scipy
 Run:     python mesh_check_demo.py
 The bad mesh is two blocks that touch only along one edge. A slicer cannot tell which side is inside.
 The fix is a 0.4 mm overlap so the blocks share a real face, then a boolean union."""
@@ -28,7 +28,7 @@ good = trimesh.boolean.union([block(0, 0), block(BOX - 0.4, BOX - 0.4)], engine=
 
 def report(m):
     return [("watertight", m.is_watertight), ("winding consistent", m.is_winding_consistent),
-            ("is a solid volume", m.is_volume), ("one body", len(m.split(only_watertight=False)) == 1)]
+            ("is a solid volume", m.is_volume), ("one body", len(m.split(only_watertight=False, repair=False)) == 1)]
 
 
 fig = plt.figure(figsize=(12, 5.2), facecolor="#0f1722")

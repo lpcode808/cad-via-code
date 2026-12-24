@@ -82,7 +82,7 @@ def boundary_mesh(occ):
 def validate(mesh, occ):
     if not mesh.is_watertight: raise ValueError('not watertight')
     if not mesh.is_winding_consistent or not mesh.is_volume: raise ValueError('winding or signed volume failed')
-    if len(mesh.split(only_watertight=False)) != 1: raise ValueError('more than one body')
+    if len(mesh.split(only_watertight=False, repair=False)) != 1: raise ValueError('more than one body')
     adj = mesh.face_adjacency
     nbr = collections.defaultdict(set)
     for a, b in adj: nbr[int(a)].add(int(b)); nbr[int(b)].add(int(a))
