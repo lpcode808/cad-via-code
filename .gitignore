@@ -4,3 +4,7 @@ __pycache__/
 code/*.stl
 code/*.png
 code/*.3mf
+code/voxel_report.json
+/part*.stl
+/part*.3mf
+.venv/

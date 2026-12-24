@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Verify lessons.json stays in sync with guide/0*.md, tools/*.md, README.md, and build_site.py link rewriting."""
+"""Verify lessons.json stays in sync with guide/0*.md, tools/*.md, README.md, the scripts in code/, and build_site.py link rewriting.
+--code-only skips the link-rewrite part, which needs the markdown package."""
 import json
 import pathlib
 import re
@@ -24,6 +25,20 @@ def parse_md_lessons(paths):
     return found
 
 
+def check_code_blocks():
+    """A python block in the docs that starts like a script in code/ must equal that script."""
+    scripts = {p.read_text().splitlines()[0]: p for p in sorted((ROOT / "code").rglob("*.py"))}
+    n = 0
+    for name in ["README.md", "for-humans.md", "recipes.md", "under-the-hood.md"]:
+        for block in re.findall(r"```python\n(.*?)\n```", (ROOT / name).read_text(), re.S):
+            p = scripts.get(block.splitlines()[0])
+            if p:
+                assert block.strip() == p.read_text().strip(), f"{name}: the copy of {p.relative_to(ROOT)} has drifted"
+                n += 1
+    assert n >= 6, f"expected at least 6 embedded scripts, found {n}"
+    return n
+
+
 def main():
     guide_files = sorted((ROOT / "guide").glob("0[1-9]-*.md"))
     tool_files = sorted((ROOT / "tools").glob("*.md"))
@@ -44,6 +59,15 @@ def main():
     assert m, "README.md missing for-humans markers"
     for_humans = (ROOT / "for-humans.md").read_text().strip()
     assert m.group(1).strip() == for_humans, "README.md for-humans block drifted from for-humans.md"
+
+    blocks = check_code_blocks()
+    for lid, item in BYID.items():
+        for label, files in [("guide", guide_files), ("tools", tool_files)]:
+            text = next(p.read_text() for p in files if f"({lid})\n" in p.read_text())
+            assert item["why"] in text and item["tested_on"] in text, f"{label}: {lid} why or tested_on drift"
+    if "--code-only" in sys.argv:
+        print(f"PASS: {len(BYID)} lessons and {blocks} embedded scripts in sync")
+        return
 
     sys.path.insert(0, str(ROOT / "site"))
     import build_site

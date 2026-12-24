@@ -1,0 +1,12 @@
+# Everything the scripts in code/ need except Blender. Tested on Python 3.12 (Linux).
+# For the renders add: bpy==5.3.1 (needs Python 3.13 exactly, about 400 MB).
+cadquery==2.8.0
+cadquery-ocp==7.9.3.1.1
+trimesh==5.2.6
+numpy==2.5.5
+scipy==1.18.1
+networkx
+lxml
+rtree
+matplotlib
+manifold3d

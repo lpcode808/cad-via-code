@@ -1,4 +1,2 @@
-cadquery==2.8.0
-trimesh==5.2.2
-numpy
-rtree
+# Same pins as the other scripts.
+-r ../requirements.txt
