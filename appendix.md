@@ -8,11 +8,11 @@ Each item shows both sides, where each comes from, and what would settle it.
 - For build123d: reads like plain Python, clean builder and algebra modes, a smaller dependency tree, and an agent-facing CLI built on it.
 - For CadQuery: it was already installed and had already produced the parts. The two could not share one environment in one sandbox (one sandbox brief kept build123d in a separate venv). Most solid models in a large STL library were CadQuery.
 - The two-phase lab used build123d and described CadQuery in the docs only, not tested there. A later spiral used CadQuery (not printed). A third chat said build123d may suit new agent work, and noted that CadQuery is the more mature. CadQuery 2.8.0 was released Jun 2026 and build123d 0.13.0 was released Sep 2026, with no 1.0 yet. This was reported by an agent web search.
-- Both: same OpenCASCADE kernel. Settle by building the same three parts in each and comparing the agent's pass rate. Not done.
+- Both: same OpenCASCADE kernel. A Dec 2026 three-part check (`CadQuery 2.8.0` vs. `build123d 0.15.0`, Linux, Python 3.12) ran a mounting plate (two 6 mm holes, 1 mm top chamfer), an L-bracket (3 mm inner fillet, two 5 mm holes), and a hollowed tray (2 mm walls/floor, 2 mm outer vertical corner fillets). Both scored 2/3 on first write and hit the exact same OpenCASCADE `Standard_ConstructionError` in `MakeThickSolidByJoin` on the tray (inward shell thickness equal to outer corner fillet radius). After switching the tray cavity to a Boolean box cut, both scored 3/3 with 0.03–0.07 s warm build times and identical `code/check_stl.py` passes (mesh-checked only, not printed).
 
 **2. Do Workbench and EEVEE render with no GPU?**
-- Yes: one sandbox rendered Workbench in about 0.5 s a view and EEVEE in 40 s for a 200 px image (Blender 5.2.2).
-- No: another said neither works in the apt Blender 4.0.2 build and used Cycles on CPU. A later project on apt 4.0.2, after the download site was unreachable, also used Cycles for a 165-frame turntable.
+- Yes: one sandbox rendered Workbench in about 0.5 s a view and EEVEE in 40 s for a 200 px image (Blender 5.2.2). A Dec 2026 check on Ubuntu 24.04 apt Blender 4.0.2 (no GPU) also rendered valid non-blank cubes in both Workbench and lit EEVEE (1.75 s at 160 × 120 px, 64 samples).
+- No: another said neither works in the apt Blender 4.0.2 build and used Cycles on CPU. A later project on apt 4.0.2, after the download site was unreachable, also used Cycles for a 165-frame turntable. (Note: apt Blender 4.0.2 is built without OpenImageDenoiser, so Cycles scripts need `scene.cycles.use_denoising = False`.)
 - Likely a version and driver difference. Test with a one-line render before planning a render step.
 
 **3. A 45 degree bed chamfer: fine or an overhang?**
@@ -79,4 +79,4 @@ Each item shows both sides, where each comes from, and what would settle it.
 
 ## Versions and "as of" dates
 
-Blender 5.2.2 LTS, bpy wheel needs Python 3.13. Apt Blender 4.0.2 was used when the download site was unreachable. build123d 0.13.0. CadQuery 2.8.0. OpenSCAD 2021.01 was still the stable release in one brief (nightlies carry the Manifold engine). Re-check before publishing. Every number here ages.
+Blender 5.2.2 LTS, bpy wheel needs Python 3.13. Apt Blender 4.0.2 was used when the download site was unreachable (and tested again Dec 2026 on Ubuntu 24.04). build123d 0.13.0 (0.15.0 tested Dec 2026). CadQuery 2.8.0. OpenSCAD 2021.01 was still the stable release in one brief (nightlies carry the Manifold engine). Re-check before publishing. Every number here ages.

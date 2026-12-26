@@ -31,17 +31,21 @@ Messy builds, raw chat timelines, project stories, renders, and videos live in p
 
 ## Verification & CI
 
-Run all three before committing:
+Run before committing:
 
 ```sh
-python3 site/check_sync.py     # lessons.json ↔ guide/0*.md ↔ tools/*.md, for-humans.md, link rewrites
-python3 site/build_site.py     # builds 31 pages into site/_site/
-python3 site/test_shortcuts.py # validates search anchors + Playwright keyboard/mobile UI
+python3 site/check_sync.py             # lessons.json ↔ guide/0*.md ↔ tools/*.md, for-humans.md, embedded scripts, link rewrites
+python3 site/check_sync.py --code-only # code/docs sync without markdown package
+python3 -m pytest -q tests             # tests/test_code.py + tests/test_matrix.py (check_stl.py, find_holes.py, sample scripts)
+python3 site/build_site.py             # builds 31 pages into site/_site/
+python3 site/test_shortcuts.py         # validates search anchors + Playwright keyboard/mobile UI
 ```
 
-All three run in `.github/workflows/pages.yml` before deploying `site/_site` to `https://lpcode808.github.io/cad-via-code/`.
+- `.github/workflows/checks.yml` runs `check_sync.py --code-only`, `pytest -q tests`, `check_sync.py`, `build_site.py`, and `test_shortcuts.py` on PRs and pushes to `main`.
+- `.github/workflows/pages.yml` deploys `site/_site` to `https://lpcode808.github.io/cad-via-code/`.
 
 ## Open work
 
-- End-to-end agent validation of `prompts/01-prompt-card.md` (currently marked untested).
-- Settling contested items in `appendix.md` (e.g., `build123d` vs. `CadQuery` 3-part pass-rate test; printed friction-fit dovetail clearance gauge plate).
+- Hardware-only: printed friction-fit dovetail clearance gauge plate (`appendix.md` #7) and other single-printer clearance calibrations.
+- Optional render check: shader-vs-geometry bevel comparison on one part (`appendix.md` #12).
+- Completed (Dec 2026): end-to-end validation of `prompts/01-prompt-card.md` (mesh-checked and rendered, not printed) and the 3-part `CadQuery 2.8.0` vs. `build123d 0.15.0` pass-rate test (`appendix.md` #1).
