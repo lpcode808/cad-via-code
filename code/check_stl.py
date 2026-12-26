@@ -3,7 +3,8 @@ Install: python -m pip install trimesh numpy scipy networkx lxml
 Run:     python check_stl.py part_v1.stl --size 40 20 8
          python check_stl.py part_v1.stl --size 40 20 8 --volume 6173.8 --hole 6 0 0
 --hole is WIDTH X Y for a round hole that goes right through. Add a DEPTH if it stops: --hole 6 0 0 5 is 5 mm deep from the top,
---hole 6 0 0 -5 is 5 mm up from the bottom. Repeat it for each hole. X and Y are the hole's centre in the file, as in your script.
+--hole 6 0 0 -5 is 5 mm up from the bottom. If only one wall of a bracket or a box has the hole, DEPTH is the thickness of that wall.
+Repeat it for each hole. X and Y are the hole's centre in the file, as in your script.
 Units are millimetres. Exit code 0 means every check that ran has passed."""
 import argparse
 import sys
@@ -78,16 +79,28 @@ def inside(point, loop):
     return bool((point[0] < a[:, 0] + (point[1] - a[:, 1]) * (b[:, 0] - a[:, 0]) / (b[:, 1] - a[:, 1])).sum() % 2)
 
 
+class Cuts(dict):
+    """The outlines at each height. Remembers them, because the holes in a plate usually share the same cuts, and sets up the cutter only once."""
+    def __init__(self, m, axis):
+        self.turn = [*(i for i in range(3) if i != axis), axis]             # the two directions across the holes, then the one along them
+        self.m, self.cut = m, slicer(m, np.eye(3)[self.turn]) if m.is_volume else None
+        self.at = np.asarray(m.vertices)[:, self.turn]
+        self.triangle = self.at[np.asarray(m.faces)]
+        self.low, self.high = self.triangle[:, :, :2].min(axis=1), self.triangle[:, :, :2].max(axis=1)
+
+    def __missing__(self, height):
+        self[height] = found = trace(self.m, self.turn, height, self.cut)
+        return found
+
+
 def outlines(m, axis, height, cuts=None):
-    """Cut the part across the axis. Returns each closed outline as 2D points.
-    cuts remembers outlines by height, because the holes in a plate usually share the same cuts."""
-    if cuts is not None:
-        if height not in cuts:
-            cuts[height] = outlines(m, axis, height)
-        return cuts[height]
-    flat = [i for i in range(3) if i != axis]
-    if m.is_volume:
-        _, p, _, after, group, _ = slicer(m, np.eye(3)[[*flat, axis]])(height)
+    """Cut the part across the axis. Returns each closed outline as 2D points."""
+    return (Cuts(m, axis) if cuts is None else cuts)[height]
+
+
+def trace(m, turn, height, cut):
+    if cut:
+        _, p, _, after, group, _ = cut(height)
         first, after, loops = np.unique(group, return_index=True)[1], after.tolist(), []
         for start in first.tolist():
             walk, i = [start], after[start]
@@ -96,9 +109,9 @@ def outlines(m, axis, height, cuts=None):
                 i = after[i]
             loops.append(p[walk + [start]])
         return [q for q in loops if len(q) > 3 and np.ptp(q, axis=0).max() > 1e-3]        # a pinch gives an outline with no size
-    normal = np.eye(3)[axis]
-    cut = m.section(plane_origin=normal * height, plane_normal=normal)
-    return [np.asarray(loop)[:, flat] for loop in (cut.discrete if cut else []) if len(loop) > 3]
+    normal = np.eye(3)[turn[2]]
+    path = m.section(plane_origin=normal * height, plane_normal=normal)
+    return [np.asarray(loop)[:, turn[:2]] for loop in (path.discrete if path else []) if len(loop) > 3]
 
 
 def around(loops):
@@ -122,15 +135,30 @@ def three_cuts(m, axis):
     return min(level[0] + skin, level[:2].mean()), (level[0] + level[-1]) / 2, max(level[-1] - skin, level[-2:].mean())
 
 
+def in_the_way(cuts, centre, r):
+    """Heights where 13 lines down the bore meet the surface. None, if the hole is clear. A skin inside a dome or an arm nobody drilled
+    can have all its corners far from the hole, so looking at the corners near it is not enough."""
+    near = ((cuts.low < centre + r) & (cuts.high > centre - r)).all(axis=1)
+    a, b, c = (cuts.triangle[near] - (*centre, 0)).transpose(1, 0, 2)
+    turn = np.arange(12) * np.pi / 6
+    line = r * np.vstack([(0, 0), np.column_stack([np.cos(turn), np.sin(turn)])])[:, None]
+    cross = lambda p, q: p[..., 0] * q[..., 1] - p[..., 1] * q[..., 0]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        size = cross(b - a, c - a)                                          # 0 for an upright wall, which these lines run along
+        u, v = cross(line - a[:, :2], c - a) / size, cross(b - a, line - a[:, :2]) / size
+        hit = (np.abs(size) > 1e-12) & (u > -1e-9) & (v > -1e-9) & (u + v < 1 + 1e-9)
+        return (a[:, 2] + u * (b - a)[:, 2] + v * (c - a)[:, 2])[hit]
+
+
 def hole_row(m, axis, target, tol, cuts):
     """Follow one round hole from end to end. Cuts between every pair of levels near it, so a thin floor or a plug cannot hide."""
     width, x, y, *depth = target
     depth, centre, r = depth[0] if depth else None, np.array([x, y], float), width / 2
-    flat = [i for i in range(3) if i != axis]
-    near = np.linalg.norm(m.vertices[:, flat] - centre, axis=1) < r + 1
-    level = np.unique(np.round(np.append(m.vertices[near, axis], m.bounds[:, axis]), 3))
+    near = np.linalg.norm(cuts.at[:, :2] - centre, axis=1) < r + 1
+    level = np.unique(np.round(np.append(cuts.at[near, 2], m.bounds[:, axis]), 3))
     if len(level) > 61:                                                     # a curved surface: 60 cuts are enough
         level = level[np.linspace(0, len(level) - 1, 61).astype(int)]
+    level = np.unique(np.append(level, np.round(in_the_way(cuts, centre, max(r - 2 * tol, r / 2)), 3)))
     ring = centre + (r + 0.2) * np.column_stack([np.cos(q := np.arange(24) * np.pi / 12), np.sin(q)])
     spans = []
     for lo, hi in zip(level[:-1], level[1:]):
@@ -174,6 +202,8 @@ def hole_row(m, axis, target, tol, cuts):
     else:
         end = "top" if shut[-1][1] <= bottom else "bottom" if shut[0][0] >= top else "neither end"
         got, ok = f"{top - bottom:.2f} deep from the {end}", depth is not None and end == ("top" if depth > 0 else "bottom") and abs(top - bottom - abs(depth)) <= tol
+        if depth is None and (shut[-1][1] < bottom - 0.01 if end == "top" else shut[0][0] > top + 0.01):
+            got += f", then a gap, then solid from {shut[0][0]:.2f} to {shut[-1][1]:.2f}. If only this wall has the hole, add the DEPTH {(top - bottom) * (1 if end == 'top' else -1):.4g}"
     return name, want, got, bool(ok)
 
 
@@ -193,10 +223,9 @@ def first_hit(m, start, look, skip, limit):
     low, high = m.triangles.min(axis=1), m.triangles.max(axis=1)
     least, most = np.minimum(start, start + limit * look) - 1e-6, np.maximum(start, start + limit * look) + 1e-6
     far, face = np.full(len(start), np.inf), np.zeros(len(start), int)
-    for part in np.array_split(order, len(order) // 300 + 1):
-        if not len(part):
-            continue
-        close = np.flatnonzero(((low <= most[part].max(axis=0)) & (high >= least[part].min(axis=0))).all(axis=1))
+    touching = lambda rays, tris: tris[((low[tris] <= most[rays].max(axis=0, initial=-np.inf)) & (high[tris] >= least[rays].min(axis=0, initial=np.inf))).all(axis=1)]
+    big = [(rays, touching(rays, np.arange(len(low)))) for rays in np.array_split(order, len(order) // 1500 + 1)]
+    for part, close in ((part, touching(part, tris)) for rays, tris in big for part in np.array_split(rays, len(rays) // 50 + 1)):
         i, j = np.nonzero(((low[close] <= most[part][:, None]) & (high[close] >= least[part][:, None])).all(axis=2))      # only pairs whose boxes touch
         ray, tri = part[i], close[j]
         v0, v1, v2 = m.triangles[tri].transpose(1, 0, 2)
@@ -272,7 +301,9 @@ def thin_sheets(m, limit):
                 ends = label[f[crossed[group == g][0]]]
                 if ends.min() != ends.max() and thick[ends].all():
                     middle = (p[group == g].min(axis=0) + p[group == g].max(axis=0)) / 2 @ frame[:2] + height * away[i]
-                    found.append((w, "a sheet at ({:.1f}, {:.1f}, {:.1f})".format(*(middle + 0.0))))
+                    wide = float(np.ptp(p[group == g], axis=0).max())
+                    kind, w = ("sheet", w) if wide >= limit else ("neck", wide)      # narrow both ways: a wire
+                    found.append((w, "a {} at ({:.1f}, {:.1f}, {:.1f})".format(kind, *(middle + 0.0))))
     return found
 
 
@@ -296,6 +327,22 @@ def pieces_after_cut(m, z, cut, origin, limit):
     return 2 * total[:, 0] > limit * total[:, 1], label                     # a plate of thickness t has volume = t x area / 2
 
 
+def nearest(p, q, limit):
+    """The least distance between two outlines, or infinite when it is well over the limit. The nearest point can be a corner of either one.
+    Takes a few points at a time with only the edges near them: all points with all edges needs gigabytes on a long outline."""
+    best = np.inf
+    for a, b in ((p, q), (q, p)):
+        start, step = b[:-1], np.diff(b, axis=0)
+        low, high = np.minimum(start, b[1:]) - limit, np.maximum(start, b[1:]) + limit
+        for part in np.array_split(a, len(a) // 50 + 1):
+            near = ((low <= part.max(axis=0)) & (high >= part.min(axis=0))).all(axis=1)
+            if near.any():
+                d, look = step[near], part[:, None] - start[near]
+                along = np.clip((look * d).sum(axis=2) / np.maximum((d**2).sum(axis=1), 1e-12), 0, 1)
+                best = min(best, np.linalg.norm(look - along[:, :, None] * d, axis=2).min())
+    return best
+
+
 def webs(loops, limit):
     """Thin material between a hole and the outside, or between two holes, in one cut. Returns (thickness, hole centre)."""
     box = [(p.min(axis=0), p.max(axis=0)) for p in loops]
@@ -308,10 +355,7 @@ def webs(loops, limit):
                 continue
             if inside(q[0], p):
                 continue                                                    # a loose piece in the hole: the space between is air
-            a, step = q[:-1], np.diff(q, axis=0)
-            along = np.clip(((p[:, None] - a) * step).sum(axis=2) / np.maximum((step**2).sum(axis=1), 1e-12), 0, 1)
-            gap = np.linalg.norm(p[:, None] - a - along[:, :, None] * step, axis=2).min()
-            if gap < limit - 1e-3:
+            if (gap := nearest(p, q, limit)) < limit - 1e-3:
                 best.append((float(gap), tuple(((box[i][0] + box[i][1]) / 2).round(1) + 0.0)))
     return best
 
@@ -412,26 +456,37 @@ def thinnest_waist(m, limit):
 def thin_row(m, min_wall, cuts):
     """A sheet can be a mistake or a hinge, and the file cannot say which. So without a --min-wall it is a SKIP, not a FAIL."""
     limit = 0.4 if min_wall is None else min_wall
-    sheet = min(thin_sheets(m, limit), default=None)
-    thin = min(thinnest_neck(m, limit) + thinnest_web(cuts, limit) + thinnest_waist(m, limit) + ([sheet] if sheet and min_wall else []), default=None)
+    joints = thin_sheets(m, limit)
+    sheet = min((j for j in joints if j[1].startswith("a sheet")), default=None)
+    sure = joints if min_wall else [j for j in joints if j[1].startswith("a neck")]      # a wire is never a hinge
+    thin = min(thinnest_neck(m, limit) + thinnest_web(cuts, limit) + thinnest_waist(m, limit) + sure, default=None)
     if sheet and not thin:
         return ("thinnest spot", None, f"{sheet[0]:.2f} at {sheet[1]}, which is all that joins two blocks. A hinge? Add --min-wall {np.floor(sheet[0] * 100 + 0.1) / 100:g}. If not, make it thicker", None)
     return ("thinnest spot", f"{limit:g} or more", f"{thin[0]:.2f} at {thin[1]}" if thin else "nothing thinner found", thin is None)
 
 
+def load(path):
+    """Open a file in millimetres. Returns the mesh, how many zero-size triangles were left out, and a note if the file uses another unit.
+    CadQuery writes a triangle with two equal corners at the tip of a cone or the pole of a sphere. It has no size, so ignore it."""
+    m = trimesh.load(path, force="mesh")
+    unit, scale = m.units, trimesh.units.unit_conversion(m.units, "mm") if m.units else 1
+    if abs(scale - 1) > 1e-9:                                               # a 3MF names its unit, and a slicer goes by it
+        m.apply_scale(scale)
+    f = m.faces
+    real = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2]) if len(f) else np.ones(0, bool)
+    m.update_faces(real)
+    return m, int(np.sum(~real)), f", converted: the file says its unit is the {unit}" if abs(scale - 1) > 1e-9 else ""
+
+
 def check(path, size=None, bodies=1, volume=None, tol=0.05, volume_pct=None, holes=(), axis=2, min_wall=None):
     """Return rows of (name, target, measured, ok). ok is None when there was no target to compare with."""
     try:
-        m = trimesh.load(path, force="mesh")
+        m, dropped, unit = load(path)
     except Exception as e:                      # a STEP file or half a download each raise something different
         return [("file opens as a mesh", "STL or 3MF", f"no ({type(e).__name__}). Export or download it again", False)]
+    ignored = f", ignoring {dropped} zero-size triangles" if dropped else ""
     if len(m.faces) == 0:
-        return [("file has triangles", ">0", 0, False)]
-    # CadQuery writes a triangle with two equal corners at the tip of a cone or the pole of a sphere. It has no size, so ignore it.
-    f = m.faces
-    real = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])
-    m.update_faces(real)
-    ignored = f", ignoring {np.sum(~real)} zero-size triangles" if not real.all() else ""
+        return [("file has triangles", ">0", f"0{ignored}", False)]
     # Count the pieces by shared edges. m.split() would also build each one, and by default tries to repair it, which crashes on an open mesh without networkx.
     pieces = connected_components(coo_matrix((np.ones(len(m.face_adjacency)), m.face_adjacency.T), shape=(len(m.faces),) * 2), directed=False)[0]
     rows = [("watertight", True, f"{m.is_watertight}{ignored}", bool(m.is_watertight)),
@@ -441,27 +496,35 @@ def check(path, size=None, bodies=1, volume=None, tol=0.05, volume_pct=None, hol
             ("sits on the bed (min z)", 0.0, round(float(m.bounds[0][2]), 3), abs(float(m.bounds[0][2])) < 1e-3)]
     ext = m.extents
     ok = None if size is None else bool(np.all(np.abs(ext - size) <= tol))
-    rows.append(("size X Y Z", size and [float(s) for s in size], [round(float(e), 2) for e in ext], ok))
+    measured = [round(float(e), 2) for e in ext]
+    rows.append(("size X Y Z", size and [float(s) for s in size], f"{measured}{unit}" if unit else measured, ok))
     if ok is False:
         rows[-1] = (*rows[-1][:2], f"{rows[-1][2]}{unit_hint(ext, np.array(size, float))}", ok)
     if m.is_volume:
         pinched = pinched_points(m)
         rows.insert(4, ("pinched points", 0, pinched, pinched == 0))
-    cuts = {}
+    cuts = Cuts(m, axis)
     rows += [volume_row(m, volume, volume_pct)] + hole_rows(m, axis, holes, tol, cuts)
     return rows + ([thin_row(m, min_wall, cuts)] if m.is_volume and (min_wall is None or min_wall > 0) else [])
+
+
+def number(text):
+    """nan compares as False with everything, so --min-wall nan would quietly turn the check off."""
+    if not np.isfinite(value := float(text)):
+        raise ValueError
+    return value
 
 
 def main(argv=None):
     a = argparse.ArgumentParser(description="Check an exported mesh before slicing.")
     a.add_argument("file", type=Path)
-    a.add_argument("--size", nargs=3, type=float, metavar=("X", "Y", "Z"), help="target size from the brief, mm")
+    a.add_argument("--size", nargs=3, type=number, metavar=("X", "Y", "Z"), help="target size from the brief, mm")
     a.add_argument("--bodies", type=int, default=1, help="how many separate pieces you expect (default 1)")
-    a.add_argument("--volume", type=float, help="expected volume in mm3, worked out by hand")
-    a.add_argument("--tol", type=float, default=0.05, help="allowed size error in mm (default 0.05)")
-    a.add_argument("--volume-pct", type=float, help="allowed volume error in percent (default: only what curves made of flat strips explain)")
-    a.add_argument("--hole", nargs="+", type=float, action="append", default=[], metavar=("WIDTH", "X Y [DEPTH]"), help="a round hole from the brief; repeat for each")
-    a.add_argument("--min-wall", type=float, help="least material allowed at a neck, beside a hole or in a sheet that joins two blocks, mm. Left out: 0.4, and a sheet is only reported. 0 turns it off")
+    a.add_argument("--volume", type=number, help="expected volume in mm3, worked out by hand")
+    a.add_argument("--tol", type=number, default=0.05, help="allowed size error in mm (default 0.05)")
+    a.add_argument("--volume-pct", type=number, help="allowed volume error in percent (default: only what curves made of flat strips explain)")
+    a.add_argument("--hole", nargs="+", type=number, action="append", default=[], metavar=("WIDTH", "X Y [DEPTH]"), help="a round hole from the brief; repeat for each")
+    a.add_argument("--min-wall", type=number, help="least material allowed at a neck, beside a hole or in a sheet that joins two blocks, mm. Left out: 0.4, and a sheet is only reported. 0 turns it off")
     a.add_argument("--axis", choices="xyz", default="z", help="which way the --hole holes run (default z, up and down)")
     o = a.parse_args(argv)
     if any(len(h) not in (3, 4) for h in o.hole):
