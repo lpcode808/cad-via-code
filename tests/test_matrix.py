@@ -160,6 +160,17 @@ def grown(m, k): m = m.copy(); m.apply_scale(k); m.apply_translation((0, 0, -m.b
 
 def on_bed(m): return grown(m, 1)
 
+def bracket(*drilled):
+    """Two 4 mm arms, 20 mm apart, on one upright. The hole goes only through the arms named: "low", "high"."""
+    b = plate((60, 30, 28), hole=False).cut(plate((50, 30, 20), hole=False).translate((5, 0, 4)))
+    for arm in drilled: b = b.cut(cq.Workplane("XY").circle(3).extrude(4).translate((0, 0, {"low": 0, "high": 24}[arm])))
+    return b
+
+def bored_dome(plug=None):
+    """A dome with a 6 mm hole beside its middle. The dome has hundreds of levels, so a thin plug is easy to step over."""
+    d = dome().cut(cq.Workplane("XY").center(8, 0).circle(3).extrude(60))
+    return d if plug is None else d.union(plug.translate((8, 0, 9.03)))
+
 def horn(): return on_bed(trimesh.creation.torus(5, 5, major_sections=48, minor_sections=48))      # a ring whose hole has shrunk to a point
 
 def ring(big, small): return cq.Workplane("XZ").center(big, 0).circle(small).revolve(360, (-big, 0, 0), (-big, 1, 0)).translate((0, 0, small))
@@ -196,6 +207,12 @@ ATTACKS = {  # harder versions of the same faults
     "depth: 0.2 mm skin across the middle": (lambda: plate().union(cq.Workplane("XY").workplane(offset=4).circle(3).extrude(0.2)), hole(6, 0, 0), "blocked from 4.00 to 4.20"),
     "depth: 5 mm deep from the wrong side": (lambda: plate(depth=5).rotate((0, 0, 4), (1, 0, 4), 180), hole(6, 0, 0, 5), "FAIL hole"),
     "depth: 0.3 mm too deep": (lambda: plate(depth=5.3), hole(6, 0, 0, 5), "FAIL hole"),
+    "arm: the lower one was never drilled": (lambda: bracket("high"), hole(6, 0, 0), "4.00 deep from the top, then a gap, then solid from 0.00 to 4.00"),
+    "arm: the upper one was never drilled": (lambda: bracket("low"), hole(6, 0, 0), "4.00 deep from the bottom, then a gap, then solid from 24.00 to 28.00"),
+    "arm: drilled through the wrong one": (lambda: bracket("low"), hole(6, 0, 0, 4), "FAIL hole"),
+    "plug: 0.1 mm skin inside a dome": (lambda: bored_dome(cq.Workplane("XY").circle(3.05).extrude(0.1)), hole(6, 8, 0), "blocked from 9.03 to 9.13"),
+    "plug: 0.2 mm ring inside a dome": (lambda: bored_dome(cq.Workplane("XY").circle(3.05).circle(2).extrude(0.2)), hole(6, 8, 0), "blocked from 9.03 to 9.23"),
+    "plug: half the hole, inside a dome": (lambda: bored_dome(cq.Workplane("XY").circle(3.05).extrude(0.2).intersect(cq.Workplane("XY").box(10, 10, 9).translate((5.5, 0, 0)))), hole(6, 8, 0), "blocked from 9.03 to 9.23"),
     "shape: square hole of the same width": (lambda: plate(hole=False).faces(">Z").workplane().rect(6, 6).cutThruAll(), hole(6, 0, 0), "FAIL hole"),
     "side: breaks through by 0.1 mm": (lambda: plate(at=(17.1, 0)), hole(6, 17.1, 0), "FAIL hole"),
     "pinch: 400 mm part": (lambda: grown(pinch(), 170), [], "FAIL pinched points"),
@@ -210,6 +227,9 @@ GOOD = {  # correct parts that a stricter checker could wrongly reject
     "counterbored hole": (lambda: plate(hole=False).faces(">Z").workplane().cboreHole(6, 10, 5), hole(6, 0, 0)),
     "hole beside a 40 mm tower": (lambda: plate().union(cq.Workplane("XY").box(6, 6, 40, centered=(True, True, False)).translate((15, 0, 0))), hole(6, 0, 0)),
     "off-centre hole through a dome": (lambda: dome().cut(cq.Workplane("XY").center(10, 0).circle(3).extrude(60)), hole(6, 10, 0)),
+    "bracket, both arms drilled": (lambda: bracket("low", "high"), hole(6, 0, 0)),
+    "bracket, upper arm drilled, with its depth": (lambda: bracket("high"), hole(6, 0, 0, 4)),
+    "bracket, lower arm drilled, with its depth": (lambda: bracket("low"), hole(6, 0, 0, -4)),
     "72 holes, 400 mm part": (lambda: solid(BIG400, *grid()), ["--volume", 623714.0, *sum([hole(*g) for g in grid()], [])]),
     "400 mm part, default tolerance": (lambda: plate(BIG400), sized(BIG400)),
     "400 mm disc, default tolerance": (lambda: disc(400), ["--volume", 1005309.6]),

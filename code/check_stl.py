@@ -3,7 +3,8 @@ Install: python -m pip install trimesh numpy scipy networkx lxml
 Run:     python check_stl.py part_v1.stl --size 40 20 8
          python check_stl.py part_v1.stl --size 40 20 8 --volume 6173.8 --hole 6 0 0
 --hole is WIDTH X Y for a round hole that goes right through. Add a DEPTH if it stops: --hole 6 0 0 5 is 5 mm deep from the top,
---hole 6 0 0 -5 is 5 mm up from the bottom. Repeat it for each hole. X and Y are the hole's centre in the file, as in your script.
+--hole 6 0 0 -5 is 5 mm up from the bottom. If only one wall of a bracket or a box has the hole, DEPTH is the thickness of that wall.
+Repeat it for each hole. X and Y are the hole's centre in the file, as in your script.
 Units are millimetres. Exit code 0 means every check that ran has passed."""
 import argparse
 import sys
@@ -78,16 +79,28 @@ def inside(point, loop):
     return bool((point[0] < a[:, 0] + (point[1] - a[:, 1]) * (b[:, 0] - a[:, 0]) / (b[:, 1] - a[:, 1])).sum() % 2)
 
 
+class Cuts(dict):
+    """The outlines at each height. Remembers them, because the holes in a plate usually share the same cuts, and sets up the cutter only once."""
+    def __init__(self, m, axis):
+        self.turn = [*(i for i in range(3) if i != axis), axis]             # the two directions across the holes, then the one along them
+        self.m, self.cut = m, slicer(m, np.eye(3)[self.turn]) if m.is_volume else None
+        self.at = np.asarray(m.vertices)[:, self.turn]
+        self.triangle = self.at[np.asarray(m.faces)]
+        self.low, self.high = self.triangle[:, :, :2].min(axis=1), self.triangle[:, :, :2].max(axis=1)
+
+    def __missing__(self, height):
+        self[height] = found = trace(self.m, self.turn, height, self.cut)
+        return found
+
+
 def outlines(m, axis, height, cuts=None):
-    """Cut the part across the axis. Returns each closed outline as 2D points.
-    cuts remembers outlines by height, because the holes in a plate usually share the same cuts."""
-    if cuts is not None:
-        if height not in cuts:
-            cuts[height] = outlines(m, axis, height)
-        return cuts[height]
-    flat = [i for i in range(3) if i != axis]
-    if m.is_volume:
-        _, p, _, after, group, _ = slicer(m, np.eye(3)[[*flat, axis]])(height)
+    """Cut the part across the axis. Returns each closed outline as 2D points."""
+    return (Cuts(m, axis) if cuts is None else cuts)[height]
+
+
+def trace(m, turn, height, cut):
+    if cut:
+        _, p, _, after, group, _ = cut(height)
         first, after, loops = np.unique(group, return_index=True)[1], after.tolist(), []
         for start in first.tolist():
             walk, i = [start], after[start]
@@ -96,9 +109,9 @@ def outlines(m, axis, height, cuts=None):
                 i = after[i]
             loops.append(p[walk + [start]])
         return [q for q in loops if len(q) > 3 and np.ptp(q, axis=0).max() > 1e-3]        # a pinch gives an outline with no size
-    normal = np.eye(3)[axis]
-    cut = m.section(plane_origin=normal * height, plane_normal=normal)
-    return [np.asarray(loop)[:, flat] for loop in (cut.discrete if cut else []) if len(loop) > 3]
+    normal = np.eye(3)[turn[2]]
+    path = m.section(plane_origin=normal * height, plane_normal=normal)
+    return [np.asarray(loop)[:, turn[:2]] for loop in (path.discrete if path else []) if len(loop) > 3]
 
 
 def around(loops):
@@ -122,15 +135,30 @@ def three_cuts(m, axis):
     return min(level[0] + skin, level[:2].mean()), (level[0] + level[-1]) / 2, max(level[-1] - skin, level[-2:].mean())
 
 
+def in_the_way(cuts, centre, r):
+    """Heights where 13 lines down the bore meet the surface. None, if the hole is clear. A skin inside a dome or an arm nobody drilled
+    can have all its corners far from the hole, so looking at the corners near it is not enough."""
+    near = ((cuts.low < centre + r) & (cuts.high > centre - r)).all(axis=1)
+    a, b, c = (cuts.triangle[near] - (*centre, 0)).transpose(1, 0, 2)
+    turn = np.arange(12) * np.pi / 6
+    line = r * np.vstack([(0, 0), np.column_stack([np.cos(turn), np.sin(turn)])])[:, None]
+    cross = lambda p, q: p[..., 0] * q[..., 1] - p[..., 1] * q[..., 0]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        size = cross(b - a, c - a)                                          # 0 for an upright wall, which these lines run along
+        u, v = cross(line - a[:, :2], c - a) / size, cross(b - a, line - a[:, :2]) / size
+        hit = (np.abs(size) > 1e-12) & (u > -1e-9) & (v > -1e-9) & (u + v < 1 + 1e-9)
+        return (a[:, 2] + u * (b - a)[:, 2] + v * (c - a)[:, 2])[hit]
+
+
 def hole_row(m, axis, target, tol, cuts):
     """Follow one round hole from end to end. Cuts between every pair of levels near it, so a thin floor or a plug cannot hide."""
     width, x, y, *depth = target
     depth, centre, r = depth[0] if depth else None, np.array([x, y], float), width / 2
-    flat = [i for i in range(3) if i != axis]
-    near = np.linalg.norm(m.vertices[:, flat] - centre, axis=1) < r + 1
-    level = np.unique(np.round(np.append(m.vertices[near, axis], m.bounds[:, axis]), 3))
+    near = np.linalg.norm(cuts.at[:, :2] - centre, axis=1) < r + 1
+    level = np.unique(np.round(np.append(cuts.at[near, 2], m.bounds[:, axis]), 3))
     if len(level) > 61:                                                     # a curved surface: 60 cuts are enough
         level = level[np.linspace(0, len(level) - 1, 61).astype(int)]
+    level = np.unique(np.append(level, np.round(in_the_way(cuts, centre, max(r - 2 * tol, r / 2)), 3)))
     ring = centre + (r + 0.2) * np.column_stack([np.cos(q := np.arange(24) * np.pi / 12), np.sin(q)])
     spans = []
     for lo, hi in zip(level[:-1], level[1:]):
@@ -174,6 +202,8 @@ def hole_row(m, axis, target, tol, cuts):
     else:
         end = "top" if shut[-1][1] <= bottom else "bottom" if shut[0][0] >= top else "neither end"
         got, ok = f"{top - bottom:.2f} deep from the {end}", depth is not None and end == ("top" if depth > 0 else "bottom") and abs(top - bottom - abs(depth)) <= tol
+        if depth is None and (shut[-1][1] < bottom - 0.01 if end == "top" else shut[0][0] > top + 0.01):
+            got += f", then a gap, then solid from {shut[0][0]:.2f} to {shut[-1][1]:.2f}. If only this wall has the hole, add the DEPTH {(top - bottom) * (1 if end == 'top' else -1):.4g}"
     return name, want, got, bool(ok)
 
 
@@ -447,7 +477,7 @@ def check(path, size=None, bodies=1, volume=None, tol=0.05, volume_pct=None, hol
     if m.is_volume:
         pinched = pinched_points(m)
         rows.insert(4, ("pinched points", 0, pinched, pinched == 0))
-    cuts = {}
+    cuts = Cuts(m, axis)
     rows += [volume_row(m, volume, volume_pct)] + hole_rows(m, axis, holes, tol, cuts)
     return rows + ([thin_row(m, min_wall, cuts)] if m.is_volume and (min_wall is None or min_wall > 0) else [])
 
