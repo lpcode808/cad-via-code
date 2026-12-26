@@ -348,6 +348,19 @@ def test_p11_cutter_agrees_with_trimesh(tmp_path, name, axis):
     assert cut(high + 1)[-1] == 0 and len(cut.spots(high + 1)[0]) == 0                      # past the end of the part
 
 
+@pytest.mark.parametrize("name", CUT)
+def test_p11_first_hit_agrees_with_trimesh(tmp_path, name):
+    import check_stl
+    m = trimesh.load(save(CUT[name](), tmp_path / "part.stl", 0.2)); rng, limit = np.random.default_rng(1), 12.0
+    face = rng.integers(len(m.faces), size=400); start = m.triangles_center[face]
+    look = -m.face_normals[face] + rng.normal(0, 0.2, (400, 3)); look /= np.linalg.norm(look, axis=1)[:, None]
+    far, _ = check_stl.first_hit(m, start, look, np.column_stack([face, face]), limit)
+    want = np.full(400, np.inf); place, ray, _ = m.ray.intersects_location(start, look, multiple_hits=True)
+    away = np.linalg.norm(place - start[ray], axis=1); ok = (away > 1e-4) & (away < limit - 1e-3)
+    np.minimum.at(want, ray[ok], away[ok])
+    assert np.isfinite(want).any() and np.allclose(far, want, atol=1e-6), np.flatnonzero(~np.isclose(far, want, atol=1e-6))
+
+
 # ---------- thin necks and webs (patch 09) ----------
 @pytest.mark.parametrize("name", NECKS)
 def test_p09_thin_spot(tmp_path, name):

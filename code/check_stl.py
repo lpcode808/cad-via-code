@@ -85,16 +85,33 @@ def outlines(m, axis, height, cuts=None):
         if height not in cuts:
             cuts[height] = outlines(m, axis, height)
         return cuts[height]
+    flat = [i for i in range(3) if i != axis]
+    if m.is_volume:
+        _, p, _, after, group, _ = slicer(m, np.eye(3)[[*flat, axis]])(height)
+        first, after, loops = np.unique(group, return_index=True)[1], after.tolist(), []
+        for start in first.tolist():
+            walk, i = [start], after[start]
+            while i != start:
+                walk.append(i)
+                i = after[i]
+            loops.append(p[walk + [start]])
+        return [q for q in loops if len(q) > 3 and np.ptp(q, axis=0).max() > 1e-3]        # a pinch gives an outline with no size
     normal = np.eye(3)[axis]
     cut = m.section(plane_origin=normal * height, plane_normal=normal)
-    flat = [i for i in range(3) if i != axis]
     return [np.asarray(loop)[:, flat] for loop in (cut.discrete if cut else []) if len(loop) > 3]
+
+
+def around(loops):
+    """How many other outlines go round each one. Compares boxes first: a plate with 72 holes has 5000 pairs and only 72 matter."""
+    low, high, first = (np.array([g(p) for p in loops]).reshape(-1, 2) for g in (lambda p: p.min(axis=0), lambda p: p.max(axis=0), lambda p: p[0]))
+    near = ((first[:, None] >= low) & (first[:, None] <= high)).all(axis=2)
+    return [sum(inside(first[i], loops[j]) for j in np.flatnonzero(near[i]) if j != i) for i in range(len(loops))]
 
 
 def holes_at(m, axis, height, cuts=None):
     """Every hole in one cut, as (width in both directions, centre). A hole is an outline inside an odd number of others."""
     loops = outlines(m, axis, height, cuts)
-    holes = [p for i, p in enumerate(loops) if sum(inside(p[0], q) for j, q in enumerate(loops) if j != i) % 2]
+    holes = [p for p, n in zip(loops, around(loops)) if n % 2]
     return [(np.ptp(p, axis=0), (p.min(axis=0) + p.max(axis=0)) / 2) for p in holes]
 
 
@@ -118,6 +135,7 @@ def hole_row(m, axis, target, tol, cuts):
     spans = []
     for lo, hi in zip(level[:-1], level[1:]):
         loops = outlines(m, axis, (lo + hi) / 2, cuts)
+        loops = [p for p in loops if (np.abs((p.min(axis=0) + p.max(axis=0)) / 2 - centre) <= np.ptp(p, axis=0) / 2 + r + 0.3).all()]      # the rest cannot matter
         solid = lambda p: sum(inside(p, q) for q in loops) % 2 == 1
         kind = "blocked" if solid(centre) else "air"
         for p in loops:
@@ -134,8 +152,8 @@ def hole_row(m, axis, target, tol, cuts):
                 break
             if kind == "air":
                 kind = "wide" if clear >= r - tol else "tight"
-        if kind == "air" and any(around := [solid(q) for q in ring]):
-            kind = "open" if not all(around) else "wide"
+        if kind == "air" and any(rim := [solid(q) for q in ring]):
+            kind = "open" if not all(rim) else "wide"
         spans.append((kind, lo, hi))
     name = f"hole {width:g} at ({x:g}, {y:g})"
     want = "right through" if depth is None else f"{abs(depth):g} deep from the {'top' if depth > 0 else 'bottom'}"
@@ -169,6 +187,32 @@ def hole_rows(m, axis, targets, tol, cuts):
     return [hole_row(m, axis, t, tol, cuts) for t in targets] + ([("holes not in your list", None, text, None)] if other else [])
 
 
+def first_hit(m, start, look, skip, limit):
+    """How far each line of sight goes inside the part before it meets a triangle, and which one. Infinite when nothing is within the limit."""
+    order = np.lexsort(np.round(start / 2).T)                               # neighbours together, so each batch needs few triangles
+    low, high = m.triangles.min(axis=1), m.triangles.max(axis=1)
+    least, most = np.minimum(start, start + limit * look) - 1e-6, np.maximum(start, start + limit * look) + 1e-6
+    far, face = np.full(len(start), np.inf), np.zeros(len(start), int)
+    for part in np.array_split(order, len(order) // 300 + 1):
+        if not len(part):
+            continue
+        close = np.flatnonzero(((low <= most[part].max(axis=0)) & (high >= least[part].min(axis=0))).all(axis=1))
+        i, j = np.nonzero(((low[close] <= most[part][:, None]) & (high[close] >= least[part][:, None])).all(axis=2))      # only pairs whose boxes touch
+        ray, tri = part[i], close[j]
+        v0, v1, v2 = m.triangles[tri].transpose(1, 0, 2)
+        d, e, f, s = look[ray], v1 - v0, v2 - v0, start[ray] - v0
+        p, q = np.cross(d, f), np.cross(s, e)                               # where each line of sight meets each triangle (Moller-Trumbore)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            det = (p * e).sum(axis=1)
+            u, v, t = (s * p).sum(axis=1) / det, (q * d).sum(axis=1) / det, (q * f).sum(axis=1) / det
+            hit = (np.abs(det) > 1e-9) & (u > -1e-6) & (v > -1e-6) & (u + v < 1 + 1e-6) & (t > 1e-4) & (t < limit - 1e-3)
+        hit &= (tri != skip[ray, 0]) & (tri != skip[ray, 1])
+        ray, tri, t = ray[hit], tri[hit], t[hit]
+        last = np.argsort(-t, kind="stable")                                # farthest first, so the nearest is written last
+        far[ray[last]], face[ray[last]] = t[last], tri[last]
+    return far, face
+
+
 def thinnest_neck(m, limit):
     """Look into the part from every inside corner. Where two blocks only overlap by a hair, the far side is right there."""
     corner = ~m.face_adjacency_convex & (m.face_adjacency_angles > 0.5)
@@ -176,35 +220,16 @@ def thinnest_neck(m, limit):
     look = -m.face_normals[pair].sum(axis=1)
     look /= np.maximum(np.linalg.norm(look, axis=1), 1e-9)[:, None]
     start = np.vstack([a + (b - a) * k for k in (0.1, 0.5, 0.9)])
-    look, pair = np.tile(look, (3, 1)), np.tile(pair, (3, 1))
-    order = np.lexsort(np.round(start / 2).T)                               # neighbours together, so each batch needs few triangles
-    low, high, best = m.triangles.min(axis=1), m.triangles.max(axis=1), []
-    for part in np.array_split(order, len(order) // 100 + 1):
-        if not len(part):
-            continue
-        o, d = start[part], look[part]
-        close = np.flatnonzero(((low <= o.max(axis=0) + limit) & (high >= o.min(axis=0) - limit)).all(axis=1))
-        v0, v1, v2 = m.triangles[close].transpose(1, 0, 2)
-        e, f, s = v1 - v0, v2 - v0, o[:, None] - v0
-        p, q = np.cross(d[:, None], f[None]), np.cross(s, e[None])          # where each line of sight meets each triangle (Moller-Trumbore)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            det = (p * e).sum(axis=2)
-            u, v, far = (s * p).sum(axis=2) / det, (q * d[:, None]).sum(axis=2) / det, (q * f).sum(axis=2) / det
-            hit = (np.abs(det) > 1e-9) & (u > -1e-6) & (v > -1e-6) & (u + v < 1 + 1e-6) & (far > 1e-4) & (far < limit - 1e-3)
-        hit &= (close != pair[part][:, :1]) & (close != pair[part][:, 1:])
-        if hit.any():
-            i, j = np.unravel_index(np.where(hit, far, np.inf).argmin(), far.shape)
-            best.append((float(far[i, j]), "a corner at ({:.1f}, {:.1f}, {:.1f})".format(*(o[i] + 0.0))))
-    return best
+    far, _ = first_hit(m, start, np.tile(look, (3, 1)), np.tile(pair, (3, 1)), limit)
+    return [(float(far[i]), "a corner at ({:.1f}, {:.1f}, {:.1f})".format(*(start[i] + 0.0))) for i in np.flatnonzero(np.isfinite(far))]
 
 
 def webs(loops, limit):
     """Thin material between a hole and the outside, or between two holes, in one cut. Returns (thickness, hole centre)."""
     box = [(p.min(axis=0), p.max(axis=0)) for p in loops]
     best = []
-    for i, p in enumerate(loops):
-        around = [j for j, q in enumerate(loops) if j != i and inside(p[0], q)]
-        if len(around) % 2 == 0:
+    for i, (p, n) in enumerate(zip(loops, around(loops))):
+        if n % 2 == 0:
             continue                                                        # not a hole
         for j, q in enumerate(loops):
             if j == i or (box[j][0] > box[i][1] + limit).any() or (box[j][1] < box[i][0] - limit).any():
@@ -330,8 +355,8 @@ def check(path, size=None, bodies=1, volume=None, tol=0.05, volume_pct=None, hol
     real = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])
     m.update_faces(real)
     ignored = f", ignoring {np.sum(~real)} zero-size triangles" if not real.all() else ""
-    # repair=False: only count the pieces. The default tries to fill holes, which crashes on an open mesh without networkx.
-    pieces = len(m.split(only_watertight=False, repair=False))
+    # Count the pieces by shared edges. m.split() would also build each one, and by default tries to repair it, which crashes on an open mesh without networkx.
+    pieces = connected_components(coo_matrix((np.ones(len(m.face_adjacency)), m.face_adjacency.T), shape=(len(m.faces),) * 2), directed=False)[0]
     rows = [("watertight", True, f"{m.is_watertight}{ignored}", bool(m.is_watertight)),
             ("winding consistent", True, bool(m.is_winding_consistent), bool(m.is_winding_consistent)),
             ("is a solid volume", True, bool(m.is_volume), bool(m.is_volume)),
