@@ -13,7 +13,7 @@ import trimesh
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
-NOT_CHECKED = "wall thickness (only necks and the edges of holes are), overhangs, clearance between parts, strength"
+NOT_CHECKED = "wall thickness (only necks, the edges of holes and sheets that join two blocks are), overhangs, clearance between parts, strength"
 
 
 def unit_hint(measured, target):
@@ -85,16 +85,33 @@ def outlines(m, axis, height, cuts=None):
         if height not in cuts:
             cuts[height] = outlines(m, axis, height)
         return cuts[height]
+    flat = [i for i in range(3) if i != axis]
+    if m.is_volume:
+        _, p, _, after, group, _ = slicer(m, np.eye(3)[[*flat, axis]])(height)
+        first, after, loops = np.unique(group, return_index=True)[1], after.tolist(), []
+        for start in first.tolist():
+            walk, i = [start], after[start]
+            while i != start:
+                walk.append(i)
+                i = after[i]
+            loops.append(p[walk + [start]])
+        return [q for q in loops if len(q) > 3 and np.ptp(q, axis=0).max() > 1e-3]        # a pinch gives an outline with no size
     normal = np.eye(3)[axis]
     cut = m.section(plane_origin=normal * height, plane_normal=normal)
-    flat = [i for i in range(3) if i != axis]
     return [np.asarray(loop)[:, flat] for loop in (cut.discrete if cut else []) if len(loop) > 3]
+
+
+def around(loops):
+    """How many other outlines go round each one. Compares boxes first: a plate with 72 holes has 5000 pairs and only 72 matter."""
+    low, high, first = (np.array([g(p) for p in loops]).reshape(-1, 2) for g in (lambda p: p.min(axis=0), lambda p: p.max(axis=0), lambda p: p[0]))
+    near = ((first[:, None] >= low) & (first[:, None] <= high)).all(axis=2)
+    return [sum(inside(first[i], loops[j]) for j in np.flatnonzero(near[i]) if j != i) for i in range(len(loops))]
 
 
 def holes_at(m, axis, height, cuts=None):
     """Every hole in one cut, as (width in both directions, centre). A hole is an outline inside an odd number of others."""
     loops = outlines(m, axis, height, cuts)
-    holes = [p for i, p in enumerate(loops) if sum(inside(p[0], q) for j, q in enumerate(loops) if j != i) % 2]
+    holes = [p for p, n in zip(loops, around(loops)) if n % 2]
     return [(np.ptp(p, axis=0), (p.min(axis=0) + p.max(axis=0)) / 2) for p in holes]
 
 
@@ -118,6 +135,7 @@ def hole_row(m, axis, target, tol, cuts):
     spans = []
     for lo, hi in zip(level[:-1], level[1:]):
         loops = outlines(m, axis, (lo + hi) / 2, cuts)
+        loops = [p for p in loops if (np.abs((p.min(axis=0) + p.max(axis=0)) / 2 - centre) <= np.ptp(p, axis=0) / 2 + r + 0.3).all()]      # the rest cannot matter
         solid = lambda p: sum(inside(p, q) for q in loops) % 2 == 1
         kind = "blocked" if solid(centre) else "air"
         for p in loops:
@@ -134,8 +152,8 @@ def hole_row(m, axis, target, tol, cuts):
                 break
             if kind == "air":
                 kind = "wide" if clear >= r - tol else "tight"
-        if kind == "air" and any(around := [solid(q) for q in ring]):
-            kind = "open" if not all(around) else "wide"
+        if kind == "air" and any(rim := [solid(q) for q in ring]):
+            kind = "open" if not all(rim) else "wide"
         spans.append((kind, lo, hi))
     name = f"hole {width:g} at ({x:g}, {y:g})"
     want = "right through" if depth is None else f"{abs(depth):g} deep from the {'top' if depth > 0 else 'bottom'}"
@@ -169,6 +187,32 @@ def hole_rows(m, axis, targets, tol, cuts):
     return [hole_row(m, axis, t, tol, cuts) for t in targets] + ([("holes not in your list", None, text, None)] if other else [])
 
 
+def first_hit(m, start, look, skip, limit):
+    """How far each line of sight goes inside the part before it meets a triangle, and which one. Infinite when nothing is within the limit."""
+    order = np.lexsort(np.round(start / 2).T)                               # neighbours together, so each batch needs few triangles
+    low, high = m.triangles.min(axis=1), m.triangles.max(axis=1)
+    least, most = np.minimum(start, start + limit * look) - 1e-6, np.maximum(start, start + limit * look) + 1e-6
+    far, face = np.full(len(start), np.inf), np.zeros(len(start), int)
+    for part in np.array_split(order, len(order) // 300 + 1):
+        if not len(part):
+            continue
+        close = np.flatnonzero(((low <= most[part].max(axis=0)) & (high >= least[part].min(axis=0))).all(axis=1))
+        i, j = np.nonzero(((low[close] <= most[part][:, None]) & (high[close] >= least[part][:, None])).all(axis=2))      # only pairs whose boxes touch
+        ray, tri = part[i], close[j]
+        v0, v1, v2 = m.triangles[tri].transpose(1, 0, 2)
+        d, e, f, s = look[ray], v1 - v0, v2 - v0, start[ray] - v0
+        p, q = np.cross(d, f), np.cross(s, e)                               # where each line of sight meets each triangle (Moller-Trumbore)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            det = (p * e).sum(axis=1)
+            u, v, t = (s * p).sum(axis=1) / det, (q * d).sum(axis=1) / det, (q * f).sum(axis=1) / det
+            hit = (np.abs(det) > 1e-9) & (u > -1e-6) & (v > -1e-6) & (u + v < 1 + 1e-6) & (t > 1e-4) & (t < limit - 1e-3)
+        hit &= (tri != skip[ray, 0]) & (tri != skip[ray, 1])
+        ray, tri, t = ray[hit], tri[hit], t[hit]
+        last = np.argsort(-t, kind="stable")                                # farthest first, so the nearest is written last
+        far[ray[last]], face[ray[last]] = t[last], tri[last]
+    return far, face
+
+
 def thinnest_neck(m, limit):
     """Look into the part from every inside corner. Where two blocks only overlap by a hair, the far side is right there."""
     corner = ~m.face_adjacency_convex & (m.face_adjacency_angles > 0.5)
@@ -176,35 +220,88 @@ def thinnest_neck(m, limit):
     look = -m.face_normals[pair].sum(axis=1)
     look /= np.maximum(np.linalg.norm(look, axis=1), 1e-9)[:, None]
     start = np.vstack([a + (b - a) * k for k in (0.1, 0.5, 0.9)])
-    look, pair = np.tile(look, (3, 1)), np.tile(pair, (3, 1))
-    order = np.lexsort(np.round(start / 2).T)                               # neighbours together, so each batch needs few triangles
-    low, high, best = m.triangles.min(axis=1), m.triangles.max(axis=1), []
-    for part in np.array_split(order, len(order) // 100 + 1):
-        if not len(part):
-            continue
-        o, d = start[part], look[part]
-        close = np.flatnonzero(((low <= o.max(axis=0) + limit) & (high >= o.min(axis=0) - limit)).all(axis=1))
-        v0, v1, v2 = m.triangles[close].transpose(1, 0, 2)
-        e, f, s = v1 - v0, v2 - v0, o[:, None] - v0
-        p, q = np.cross(d[:, None], f[None]), np.cross(s, e[None])          # where each line of sight meets each triangle (Moller-Trumbore)
+    far, _ = first_hit(m, start, np.tile(look, (3, 1)), np.tile(pair, (3, 1)), limit)
+    return [(float(far[i]), "a corner at ({:.1f}, {:.1f}, {:.1f})".format(*(start[i] + 0.0))) for i in np.flatnonzero(np.isfinite(far))]
+
+
+def is_strip(p, q, inward, mine, limit):
+    """The least thickness of one outline that is thin all along, or None if it is thick somewhere. Only its two ends may read longer."""
+    size, wide, seen = np.linalg.norm(q - p, axis=1), 0.0, []
+    for part in np.array_split(mine, len(mine) // 200 + 1):
+        o, d, s, e = (p[part] + q[part]) / 2, inward[part], p, q - p
         with np.errstate(divide="ignore", invalid="ignore"):
-            det = (p * e).sum(axis=2)
-            u, v, far = (s * p).sum(axis=2) / det, (q * d[:, None]).sum(axis=2) / det, (q * f).sum(axis=2) / det
-            hit = (np.abs(det) > 1e-9) & (u > -1e-6) & (v > -1e-6) & (u + v < 1 + 1e-6) & (far > 1e-4) & (far < limit - 1e-3)
-        hit &= (close != pair[part][:, :1]) & (close != pair[part][:, 1:])
-        if hit.any():
-            i, j = np.unravel_index(np.where(hit, far, np.inf).argmin(), far.shape)
-            best.append((float(far[i, j]), "a corner at ({:.1f}, {:.1f}, {:.1f})".format(*(o[i] + 0.0))))
-    return best
+            det = d[:, :1] * e[:, 1] - d[:, 1:] * e[:, 0]
+            gx, gy = s[:, 0] - o[:, :1], s[:, 1] - o[:, 1:]
+            t, u = (gx * e[:, 1] - gy * e[:, 0]) / det, (gx * d[:, 1:] - gy * d[:, :1]) / det
+            t = np.where((np.abs(det) > 1e-12) & (u > -1e-6) & (u < 1 + 1e-6) & (t > 1e-6), t, np.inf).min(axis=1, initial=np.inf)
+        wide += size[part][t >= limit - 1e-3].sum()
+        if wide > 2 * limit:
+            return None
+        seen.append(t)
+    return float(np.concatenate(seen).min())
+
+
+def thin_sheets(m, limit):
+    """A sheet that is all that holds two blocks together. Cut it where it meets a block. If the part falls in two and both pieces are thicker
+    than the limit, the sheet is a joint. When a fin, a lip or a thin wall is cut off, the piece that falls is thin itself, so those never count."""
+    corner = ~m.face_adjacency_convex & (m.face_adjacency_angles > 0.5)
+    v, f, normal = np.asarray(m.vertices), np.asarray(m.faces), np.asarray(m.face_normals)
+    face, edge = np.asarray(m.face_adjacency)[corner].T.ravel(), np.tile(np.asarray(m.face_adjacency_edges)[corner], (2, 1))
+    a, along, n = v[edge[:, 0]], v[edge[:, 1]] - v[edge[:, 0]], normal[face]
+    along = along / np.maximum(np.linalg.norm(along, axis=1), 1e-9)[:, None]
+    away = np.cross(n, along)                                               # along the sheet, away from the block
+    away *= np.sign(((v[f[face]].mean(axis=1) - a) * away).sum(axis=1))[:, None]
+    start = (a + v[edge[:, 1]]) / 2 + 0.02 * away
+    far, back = first_hit(m, start, -n, np.column_stack([face, face]), limit)
+    thin = np.flatnonzero(np.isfinite(far) & ((normal[back] * n).sum(axis=1) < -0.5))
+    plane = np.round(np.column_stack([away, (start * away).sum(axis=1)])[thin], 3) + 0.0
+    planes, which = np.unique(plane, axis=0, return_inverse=True)
+    found = []
+    longest = np.argsort(-np.bincount(which.ravel(), np.linalg.norm(v[edge[thin, 1]] - v[edge[thin, 0]], axis=1), len(planes)), kind="stable")
+    for k in longest[:20]:                                                  # a real sheet has long roots; the facets round a small boss have short ones
+        here = thin[which.ravel() == k]
+        i = here[0]
+        frame, height = np.array([along[i], n[i], away[i]]), start[i] @ away[i]
+        crossed, p, q, _, group, _ = slicer(m, frame)(height)
+        step = (q - p) / np.maximum(np.linalg.norm(q - p, axis=1), 1e-12)[:, None]
+        inward = np.linalg.det(frame) * np.column_stack([-step[:, 1], step[:, 0]])
+        strips = {g: w for g in np.unique(group[np.isin(crossed, face[here])]) if (w := is_strip(p, q, inward, np.flatnonzero(group == g), limit))}
+        if strips:
+            thick, label = pieces_after_cut(m, v @ away[i] - height, crossed[np.isin(group, list(strips))], start[i], limit)
+            for g, w in strips.items():
+                ends = label[f[crossed[group == g][0]]]
+                if ends.min() != ends.max() and thick[ends].all():
+                    middle = (p[group == g].min(axis=0) + p[group == g].max(axis=0)) / 2 @ frame[:2] + height * away[i]
+                    found.append((w, "a sheet at ({:.1f}, {:.1f}, {:.1f})".format(*(middle + 0.0))))
+    return found
+
+
+def pieces_after_cut(m, z, cut, origin, limit):
+    """Cut the surface through these triangles at z = 0. Returns whether each piece is thicker than the limit, and the piece each corner belongs to."""
+    v, f, edges = np.asarray(m.vertices) - origin, np.asarray(m.faces), np.asarray(m.edges_unique)
+    gone = np.unique(np.asarray(m.faces_unique_edges)[cut])
+    gone = gone[(z[edges[gone]] > 0).sum(axis=1) == 1]
+    keep = np.delete(edges, gone, axis=0)
+    count, label = connected_components(coo_matrix((np.ones(len(keep)), keep.T), shape=(len(v),) * 2), directed=False)
+    size = np.column_stack([(v[f[:, 0]] * np.cross(v[f[:, 1]], v[f[:, 2]])).sum(axis=1) / 6, m.area_faces])      # volume (seen from a point on the cut) and area
+    total = np.zeros((count, 2))
+    up = z[f[cut]] > 0
+    tip = np.where(up.sum(axis=1) == 1, up.argmax(axis=1), (~up).argmax(axis=1))      # the corner on its own side of the cut
+    a, b, c = (f[cut, (tip + k) % 3] for k in range(3))
+    share = (z[a] ** 2 / ((z[a] - z[b]) * (z[a] - z[c])))[:, None]
+    np.add.at(total, label[a], share * size[cut])
+    np.add.at(total, label[b], (1 - share) * size[cut])
+    whole = np.delete(np.arange(len(f)), cut)
+    np.add.at(total, label[f[whole, 0]], size[whole])
+    return 2 * total[:, 0] > limit * total[:, 1], label                     # a plate of thickness t has volume = t x area / 2
 
 
 def webs(loops, limit):
     """Thin material between a hole and the outside, or between two holes, in one cut. Returns (thickness, hole centre)."""
     box = [(p.min(axis=0), p.max(axis=0)) for p in loops]
     best = []
-    for i, p in enumerate(loops):
-        around = [j for j, q in enumerate(loops) if j != i and inside(p[0], q)]
-        if len(around) % 2 == 0:
+    for i, (p, n) in enumerate(zip(loops, around(loops))):
+        if n % 2 == 0:
             continue                                                        # not a hole
         for j, q in enumerate(loops):
             if j == i or (box[j][0] > box[i][1] + limit).any() or (box[j][1] < box[i][0] - limit).any():
@@ -232,43 +329,71 @@ def thinnest_web(cuts, limit):
     return best
 
 
-def solid_spots(m, axis, height):
-    """The outer outlines in one cut, as (low corners, high corners). Quicker than outlines(), so it can run many times."""
-    normal, flat = np.eye(3)[axis], [i for i in range(3) if i != axis]
-    lines, face = trimesh.intersections.mesh_plane(m, normal, normal * height, return_faces=True)
-    if not len(lines):
-        return np.zeros((0, 2)), np.zeros((0, 2))
-    p = lines[:, :, flat]
-    ends = np.unique(np.round(p.reshape(-1, 2), 4), axis=0, return_inverse=True)[1].reshape(-1, 2)
-    n = ends.max() + 1
-    count, group = connected_components(coo_matrix((np.ones(len(ends)), ends.T), shape=(n, n)), directed=False)
-    group = group[ends[:, 0]]
-    low, high = np.full((count, 2), np.inf), np.full((count, 2), -np.inf)
-    np.minimum.at(low, group, p.min(axis=1))
-    np.maximum.at(high, group, p.max(axis=1))
-    away = ((p.mean(axis=1) - ((low + high) / 2)[group]) * m.face_normals[face][:, flat]).sum(axis=1)
-    solid = np.bincount(group, away * np.linalg.norm(p[:, 1] - p[:, 0], axis=1), count) > 0      # a hole's surface faces its own middle
-    return low[solid], high[solid]
+def slicer(m, frame):
+    """Returns cut(height), quick enough to call hundreds of times on a big mesh. Closed meshes only. The last row of frame points up.
+    Plain arrays on purpose: trimesh hashes the whole mesh again each time one of its own arrays has been sliced."""
+    f, side = np.asarray(m.faces), np.asarray(m.faces_unique_edges)
+    at = np.asarray(m.vertices) @ np.asarray(frame, float).T
+    z, turn = at[:, 2][f], np.sign(np.linalg.det(frame))
+    low, high, owner = z.min(axis=1), z.max(axis=1), np.zeros(side.max() + 1, int)
+
+    def cut(height):
+        """Every triangle that crosses this height: (its number, where the outline enters and leaves it, the next triangle along, which outline)."""
+        face = np.flatnonzero((low <= height) & (high > height))
+        up = z[face] > height
+        ahead = np.roll(up, -1, axis=1)
+        ends, edge = [], []
+        for corner in ((up & ~ahead).argmax(axis=1), (~up & ahead).argmax(axis=1)):      # each triangle has one edge going down and one going up
+            a, b = at[f[face, corner]], at[f[face, (corner + 1) % 3]]
+            ends.append((a + (b - a) * ((height - a[:, 2]) / (b[:, 2] - a[:, 2]))[:, None])[:, :2])
+            edge.append(side[face, corner])
+        owner[edge[0]] = np.arange(len(face))                               # two triangles share an edge, so the way out of one is the way into the next
+        after = owner[edge[1]]
+        count, group = connected_components(coo_matrix((np.ones(len(face)), (np.arange(len(face)), after)), shape=(len(face),) * 2), directed=False)
+        return face, *ends, after, group, count
+
+    def spots(height):
+        """The outer outlines in one cut, as (low corners, high corners)."""
+        face, p, q, _, group, count = cut(height)
+        area = turn * np.bincount(group, p[:, 0] * q[:, 1] - p[:, 1] * q[:, 0], count)
+        a, b = np.full((count, 2), np.inf), np.full((count, 2), -np.inf)
+        np.minimum.at(a, group, np.minimum(p, q))
+        np.maximum.at(b, group, np.maximum(p, q))
+        return a[area > 0], b[area > 0]                                     # a hole runs the other way round
+
+    def same_until(height):
+        """If every wall is upright here, the outline stays the same up to this height."""
+        now = (low <= height) & (high > height)
+        return min(high[now].min(), low[low > height].min(initial=np.inf)) if now.any() and (np.abs(upright[now]) < 1e-9).all() else height
+
+    upright = np.asarray(m.face_normals) @ np.asarray(frame, float)[2]
+    cut.spots, cut.same_until = spots, same_until
+    return cut
 
 
 def thinnest_waist(m, limit):
     """Slice the part in all three directions. A tiny outline that grows on both sides is a neck. If it ends on one side it is only a tip."""
     best = []
     for axis in range(3):
+        cut, same = slicer(m, np.eye(3)[[*(i for i in range(3) if i != axis), axis]]), -np.inf
         level = np.unique(np.round(m.vertices[:, axis], 2))
         between = (level[:-1] + level[1:]) / 2                              # one cut per change of shape, so a short wire is not stepped over
         between = between[np.linspace(0, len(between) - 1, min(32, len(between))).astype(int)]
         even = level[0] + (np.arange(32) + 0.5) * (level[-1] - level[0]) / 32
         for height in np.unique(np.append(between, even)) + 1.3e-4:
-            for low, high in zip(*solid_spots(m, axis, height)):
-                if (high - low).max() >= limit - 1e-3:
-                    continue
+            if height < same:
+                continue                                                    # the same outline as the last cut, and nothing in it was tiny
+            lows, highs = cut.spots(height)
+            tiny = (highs - lows).max(axis=1, initial=0) < limit - 1e-3
+            if not tiny.any():
+                same = cut.same_until(height)
+            for low, high in zip(lows[tiny], highs[tiny]):
                 grows = 0
                 for step in (limit, -limit):
                     a, b, h = low, high, height
                     for _ in range(60):                                     # follow it for up to 60 small steps
                         h += step
-                        lo, hi = solid_spots(m, axis, h)
+                        lo, hi = cut.spots(h)
                         near = np.flatnonzero(((lo <= b + 1.5 * limit) & (hi >= a - 1.5 * limit)).all(axis=1))
                         if not len(near):
                             grows -= 1
@@ -284,12 +409,17 @@ def thinnest_waist(m, limit):
     return best
 
 
-def thin_row(m, limit, cuts):
-    thin = min(thinnest_neck(m, limit) + thinnest_web(cuts, limit) + thinnest_waist(m, limit), default=None)
+def thin_row(m, min_wall, cuts):
+    """A sheet can be a mistake or a hinge, and the file cannot say which. So without a --min-wall it is a SKIP, not a FAIL."""
+    limit = 0.4 if min_wall is None else min_wall
+    sheet = min(thin_sheets(m, limit), default=None)
+    thin = min(thinnest_neck(m, limit) + thinnest_web(cuts, limit) + thinnest_waist(m, limit) + ([sheet] if sheet and min_wall else []), default=None)
+    if sheet and not thin:
+        return ("thinnest spot", None, f"{sheet[0]:.2f} at {sheet[1]}, which is all that joins two blocks. A hinge? Add --min-wall {np.floor(sheet[0] * 100 + 0.1) / 100:g}. If not, make it thicker", None)
     return ("thinnest spot", f"{limit:g} or more", f"{thin[0]:.2f} at {thin[1]}" if thin else "nothing thinner found", thin is None)
 
 
-def check(path, size=None, bodies=1, volume=None, tol=0.05, volume_pct=None, holes=(), axis=2, min_wall=0.4):
+def check(path, size=None, bodies=1, volume=None, tol=0.05, volume_pct=None, holes=(), axis=2, min_wall=None):
     """Return rows of (name, target, measured, ok). ok is None when there was no target to compare with."""
     try:
         m = trimesh.load(path, force="mesh")
@@ -302,8 +432,8 @@ def check(path, size=None, bodies=1, volume=None, tol=0.05, volume_pct=None, hol
     real = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])
     m.update_faces(real)
     ignored = f", ignoring {np.sum(~real)} zero-size triangles" if not real.all() else ""
-    # repair=False: only count the pieces. The default tries to fill holes, which crashes on an open mesh without networkx.
-    pieces = len(m.split(only_watertight=False, repair=False))
+    # Count the pieces by shared edges. m.split() would also build each one, and by default tries to repair it, which crashes on an open mesh without networkx.
+    pieces = connected_components(coo_matrix((np.ones(len(m.face_adjacency)), m.face_adjacency.T), shape=(len(m.faces),) * 2), directed=False)[0]
     rows = [("watertight", True, f"{m.is_watertight}{ignored}", bool(m.is_watertight)),
             ("winding consistent", True, bool(m.is_winding_consistent), bool(m.is_winding_consistent)),
             ("is a solid volume", True, bool(m.is_volume), bool(m.is_volume)),
@@ -319,7 +449,7 @@ def check(path, size=None, bodies=1, volume=None, tol=0.05, volume_pct=None, hol
         rows.insert(4, ("pinched points", 0, pinched, pinched == 0))
     cuts = {}
     rows += [volume_row(m, volume, volume_pct)] + hole_rows(m, axis, holes, tol, cuts)
-    return rows + ([thin_row(m, min_wall, cuts)] if m.is_volume and min_wall > 0 else [])
+    return rows + ([thin_row(m, min_wall, cuts)] if m.is_volume and (min_wall is None or min_wall > 0) else [])
 
 
 def main(argv=None):
@@ -331,7 +461,7 @@ def main(argv=None):
     a.add_argument("--tol", type=float, default=0.05, help="allowed size error in mm (default 0.05)")
     a.add_argument("--volume-pct", type=float, help="allowed volume error in percent (default: only what curves made of flat strips explain)")
     a.add_argument("--hole", nargs="+", type=float, action="append", default=[], metavar=("WIDTH", "X Y [DEPTH]"), help="a round hole from the brief; repeat for each")
-    a.add_argument("--min-wall", type=float, default=0.4, help="least material allowed at a neck or beside a hole, mm (default 0.4, one nozzle width; 0 turns it off)")
+    a.add_argument("--min-wall", type=float, help="least material allowed at a neck, beside a hole or in a sheet that joins two blocks, mm. Left out: 0.4, and a sheet is only reported. 0 turns it off")
     a.add_argument("--axis", choices="xyz", default="z", help="which way the --hole holes run (default z, up and down)")
     o = a.parse_args(argv)
     if any(len(h) not in (3, 4) for h in o.hole):
