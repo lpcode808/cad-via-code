@@ -465,19 +465,28 @@ def thin_row(m, min_wall, cuts):
     return ("thinnest spot", f"{limit:g} or more", f"{thin[0]:.2f} at {thin[1]}" if thin else "nothing thinner found", thin is None)
 
 
+def load(path):
+    """Open a file in millimetres. Returns the mesh, how many zero-size triangles were left out, and a note if the file uses another unit.
+    CadQuery writes a triangle with two equal corners at the tip of a cone or the pole of a sphere. It has no size, so ignore it."""
+    m = trimesh.load(path, force="mesh")
+    unit, scale = m.units, trimesh.units.unit_conversion(m.units, "mm") if m.units else 1
+    if abs(scale - 1) > 1e-9:                                               # a 3MF names its unit, and a slicer goes by it
+        m.apply_scale(scale)
+    f = m.faces
+    real = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2]) if len(f) else np.ones(0, bool)
+    m.update_faces(real)
+    return m, int(np.sum(~real)), f", converted: the file says its unit is the {unit}" if abs(scale - 1) > 1e-9 else ""
+
+
 def check(path, size=None, bodies=1, volume=None, tol=0.05, volume_pct=None, holes=(), axis=2, min_wall=None):
     """Return rows of (name, target, measured, ok). ok is None when there was no target to compare with."""
     try:
-        m = trimesh.load(path, force="mesh")
+        m, dropped, unit = load(path)
     except Exception as e:                      # a STEP file or half a download each raise something different
         return [("file opens as a mesh", "STL or 3MF", f"no ({type(e).__name__}). Export or download it again", False)]
+    ignored = f", ignoring {dropped} zero-size triangles" if dropped else ""
     if len(m.faces) == 0:
-        return [("file has triangles", ">0", 0, False)]
-    # CadQuery writes a triangle with two equal corners at the tip of a cone or the pole of a sphere. It has no size, so ignore it.
-    f = m.faces
-    real = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])
-    m.update_faces(real)
-    ignored = f", ignoring {np.sum(~real)} zero-size triangles" if not real.all() else ""
+        return [("file has triangles", ">0", f"0{ignored}", False)]
     # Count the pieces by shared edges. m.split() would also build each one, and by default tries to repair it, which crashes on an open mesh without networkx.
     pieces = connected_components(coo_matrix((np.ones(len(m.face_adjacency)), m.face_adjacency.T), shape=(len(m.faces),) * 2), directed=False)[0]
     rows = [("watertight", True, f"{m.is_watertight}{ignored}", bool(m.is_watertight)),
@@ -487,7 +496,8 @@ def check(path, size=None, bodies=1, volume=None, tol=0.05, volume_pct=None, hol
             ("sits on the bed (min z)", 0.0, round(float(m.bounds[0][2]), 3), abs(float(m.bounds[0][2])) < 1e-3)]
     ext = m.extents
     ok = None if size is None else bool(np.all(np.abs(ext - size) <= tol))
-    rows.append(("size X Y Z", size and [float(s) for s in size], [round(float(e), 2) for e in ext], ok))
+    measured = [round(float(e), 2) for e in ext]
+    rows.append(("size X Y Z", size and [float(s) for s in size], f"{measured}{unit}" if unit else measured, ok))
     if ok is False:
         rows[-1] = (*rows[-1][:2], f"{rows[-1][2]}{unit_hint(ext, np.array(size, float))}", ok)
     if m.is_volume:
@@ -498,16 +508,23 @@ def check(path, size=None, bodies=1, volume=None, tol=0.05, volume_pct=None, hol
     return rows + ([thin_row(m, min_wall, cuts)] if m.is_volume and (min_wall is None or min_wall > 0) else [])
 
 
+def number(text):
+    """nan compares as False with everything, so --min-wall nan would quietly turn the check off."""
+    if not np.isfinite(value := float(text)):
+        raise ValueError
+    return value
+
+
 def main(argv=None):
     a = argparse.ArgumentParser(description="Check an exported mesh before slicing.")
     a.add_argument("file", type=Path)
-    a.add_argument("--size", nargs=3, type=float, metavar=("X", "Y", "Z"), help="target size from the brief, mm")
+    a.add_argument("--size", nargs=3, type=number, metavar=("X", "Y", "Z"), help="target size from the brief, mm")
     a.add_argument("--bodies", type=int, default=1, help="how many separate pieces you expect (default 1)")
-    a.add_argument("--volume", type=float, help="expected volume in mm3, worked out by hand")
-    a.add_argument("--tol", type=float, default=0.05, help="allowed size error in mm (default 0.05)")
-    a.add_argument("--volume-pct", type=float, help="allowed volume error in percent (default: only what curves made of flat strips explain)")
-    a.add_argument("--hole", nargs="+", type=float, action="append", default=[], metavar=("WIDTH", "X Y [DEPTH]"), help="a round hole from the brief; repeat for each")
-    a.add_argument("--min-wall", type=float, help="least material allowed at a neck, beside a hole or in a sheet that joins two blocks, mm. Left out: 0.4, and a sheet is only reported. 0 turns it off")
+    a.add_argument("--volume", type=number, help="expected volume in mm3, worked out by hand")
+    a.add_argument("--tol", type=number, default=0.05, help="allowed size error in mm (default 0.05)")
+    a.add_argument("--volume-pct", type=number, help="allowed volume error in percent (default: only what curves made of flat strips explain)")
+    a.add_argument("--hole", nargs="+", type=number, action="append", default=[], metavar=("WIDTH", "X Y [DEPTH]"), help="a round hole from the brief; repeat for each")
+    a.add_argument("--min-wall", type=number, help="least material allowed at a neck, beside a hole or in a sheet that joins two blocks, mm. Left out: 0.4, and a sheet is only reported. 0 turns it off")
     a.add_argument("--axis", choices="xyz", default="z", help="which way the --hole holes run (default z, up and down)")
     o = a.parse_args(argv)
     if any(len(h) not in (3, 4) for h in o.hole):

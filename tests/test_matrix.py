@@ -122,6 +122,24 @@ def test_p01_checker(tmp_path, name):
     code, out = gate_without_networkx(path, *args) if name.startswith("open") else gate(path, *args)
     assert code == want and say in out, f"exit {code}\n{out}"
 
+def test_p13_3mf_in_inches_is_measured_in_mm(tmp_path):
+    whole, inch = tmp_path / "whole.3mf", tmp_path / "part.3mf"
+    trimesh.load(save(plate(), tmp_path / "a.stl")).export(whole)
+    with zipfile.ZipFile(whole) as a, zipfile.ZipFile(inch, "w") as b:
+        for n in a.namelist(): b.writestr(n, a.read(n).replace(b'unit="millimeter"', b'unit="inch"'))
+    assert b'unit="inch"' in b"".join(zipfile.ZipFile(inch).read(n) for n in zipfile.ZipFile(inch).namelist())
+    assert gate(whole, *sized(SMALL, *hole(6, 0, 0)))[0] == 0
+    code, out = gate(inch, "--size", *SMALL); assert code == 1 and "1016.0" in out and "its unit is the inch" in out, out      # a slicer opens it a metre wide
+    assert "152.40 x 152.40 wide" in run(CODE / "find_holes.py", inch, cwd=tmp_path).stdout
+
+def test_p13_only_zero_size_triangles(tmp_path):
+    code, out = gate(save(trimesh.Trimesh([[0, 0, 0], [1, 0, 0]], [[0, 0, 0], [0, 1, 1]], process=False), tmp_path / "part.stl"))
+    assert code == 1 and "FAIL file has triangles" in out and "ignoring 2 zero-size" in out, out
+
+@pytest.mark.parametrize("args", [["--min-wall", "nan"], ["--size", 40, 20, "inf"], ["--hole", "nan", 0, 0]], ids=lambda a: a[0])
+def test_p13_not_a_number_is_refused(tmp_path, args):
+    assert gate(save(plate(), tmp_path / "part.stl"), *args)[0] == 2            # --min-wall nan used to turn the check off and say PASS
+
 def test_p01_checker_half_a_download(tmp_path):
     whole = save(plate(), tmp_path / "a.stl").read_bytes()
     code, out = gate(save(whole[:len(whole) // 2], tmp_path / "part.stl"), "--size", *SMALL)
@@ -532,6 +550,15 @@ def test_p07_find_holes(tmp_path, name):
     part, say, cuts = HOLES[name]
     r = run(CODE / "find_holes.py", save(part(), tmp_path / "part.stl"), cwd=tmp_path)
     assert r.returncode == 0 and say in r.stdout and r.stdout.count("wide, centre") == cuts, r.stdout + r.stderr[-300:]
+
+@pytest.mark.parametrize("name, data, args, code, say", [
+    ("random.stl", bytes(range(256)) * 9, [], 1, "does not open as a mesh"), ("empty.stl", bytes(84), [], 1, "no triangles"), ("missing.stl", None, [], 1, "no such file"),
+    ("good.stl", plate, ["--axis", "q"], 2, "invalid choice"), ("good.stl", plate, ["--axis"], 2, "expected one argument"),
+    ("open.stl", lambda: raw(M, M.faces[1:]), [], 0, "not a closed solid")], ids=["random bytes", "no triangles", "no file", "wrong axis", "no axis", "open mesh"])
+def test_p13_find_holes_explains_a_bad_file_or_option(tmp_path, name, data, args, code, say):
+    if data is not None: save(data() if callable(data) else data, tmp_path / name)
+    r = run(CODE / "find_holes.py", tmp_path / name, *args, cwd=tmp_path)
+    assert r.returncode == code and say in r.stdout + r.stderr and "Traceback" not in r.stderr, r.stdout + r.stderr[-300:]
 
 
 # ---------- renders (patch 02) ----------
