@@ -6,19 +6,35 @@ from playwright.sync_api import sync_playwright
 from pathlib import Path
 import json
 from html.parser import HTMLParser
+from urllib.parse import unquote, urlparse
 out=(Path(__file__).resolve().parent / "_site")
 data=json.loads((out/'navigation-index.js').read_text().removeprefix('window.cvcNavigation = ').strip().removesuffix(';'))
 class IDs(HTMLParser):
-    def __init__(self): super().__init__(); self.ids=set()
+    def __init__(self): super().__init__(); self.ids=set(); self.links=[]
     def handle_starttag(self, tag, attrs):
         d=dict(attrs)
         if 'id' in d: self.ids.add(d['id'])
+        self.links += [d[k] for k in ('href','src') if d.get(k)]
 for entry in data['entries']:
     path,sep,anchor=entry['path'].partition('#')
     assert (out/path).exists(), entry
     if anchor:
         parser=IDs(); parser.feed((out/path).read_text()); assert anchor in parser.ids, entry
 print(f"Validated {len(data['entries'])} search destinations")
+pages={}
+for path in out.rglob('*.html'):
+    pages[path]=IDs(); pages[path].feed(path.read_text())
+count,dead=0,[]
+for path,seen in pages.items():
+    for link in seen.links:
+        url=urlparse(link)
+        if url.scheme or url.netloc: continue           # another site
+        target=(path.parent/unquote(url.path)).resolve() if url.path else path
+        count+=1
+        if not target.is_file() or (url.fragment and target in pages and unquote(url.fragment) not in pages[target].ids):
+            dead.append(f'{path.relative_to(out)} -> {link}')
+assert not dead, dead
+print(f'Validated {count} links and images inside the site')
 with sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
     page=browser.new_page(viewport={'width':1280,'height':800})
