@@ -301,6 +301,7 @@ WAISTS = {
     "neck: 2 mm long wire, 400 mm part": (lambda: far(2, 200).union(cq.Workplane("YZ").center(33, 5).circle(0.15).extrude(200)), []),
     "neck: upright wire": (lambda: plate((10, 10, 10), hole=False).union(plate((10, 10, 10), hole=False).translate((0, 0, 13))).union(cq.Workplane("XY").circle(0.1).extrude(15)), []),
     "neck: diagonal wire": (lambda: plate((10, 10, 10), hole=False).union(plate((10, 10, 10), hole=False).translate((14, 14, 14))).union(cq.Workplane(cq.Plane((0, 0, 5), normal=(1, 1, 1))).circle(0.1).extrude(24)), []),
+    "neck: block hanging from an arm by a wire": (lambda: plate((10, 10, 30), hole=False).union(plate((30, 10, 5), hole=False).translate((10, 0, 20))).union(plate((8, 8, 5), hole=False).translate((18, 0, 5))).union(cq.Workplane("XY").center(18, 0).circle(0.1).extrude(15).translate((0, 0, 7))), []),
 }
 GAPS = {"join: blocks held by a 0.2 mm sheet, which could be a hinge": (lambda: far(3).union(cq.Workplane("XY").box(23, 10, 0.2).translate((6.5, 0, 5))), [])}
 
@@ -324,6 +325,27 @@ def test_p10_no_false_alarm(tmp_path, name):
     part, args = TIPS[name]
     code, out = gate(save(part(), tmp_path / "part.stl"), *args)
     assert code == 0, f"exit {code}\n{out}"
+
+
+# ---------- the cutter (patch 11) ----------
+CUT = {
+    "plate with a hole": plate, "ring": lambda: ring(20, 5), "blocks that overlap by a hair": lambda: two(0.05),
+    "dome with a hole": lambda: dome().cut(cq.Workplane("XY").center(10, 0).circle(3).extrude(60)), "cup": cup,
+}
+
+@pytest.mark.parametrize("axis", [0, 1, 2], ids="xyz")
+@pytest.mark.parametrize("name", CUT)
+def test_p11_cutter_agrees_with_trimesh(tmp_path, name, axis):
+    import check_stl
+    m = trimesh.load(save(CUT[name](), tmp_path / "part.stl", 0.1)); flat = [i for i in range(3) if i != axis]
+    cut, (low, high) = check_stl.slicer(m, np.eye(3)[[*flat, axis]]), m.bounds[:, axis]
+    for height in low + (high - low) * np.array([0.013, 0.21, 0.503, 0.77, 0.991]):
+        _, p, q, after, group, count = cut(height)
+        assert np.allclose(q, p[after]), "an outline does not close"
+        got = [(*p[group == g].min(axis=0), *p[group == g].max(axis=0)) for g in range(count)]
+        want = [(*np.min(loop, axis=0)[flat], *np.max(loop, axis=0)[flat]) for loop in m.section(plane_origin=np.eye(3)[axis] * height, plane_normal=np.eye(3)[axis]).discrete]
+        assert len(got) == len(want) and np.allclose(sorted(np.round(got, 3).tolist()), sorted(np.round(want, 3).tolist()), atol=2e-3), f"{height}: {got} {want}"
+    assert cut(high + 1)[-1] == 0 and len(cut.spots(high + 1)[0]) == 0                      # past the end of the part
 
 
 # ---------- thin necks and webs (patch 09) ----------

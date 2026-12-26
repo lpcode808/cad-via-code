@@ -232,43 +232,71 @@ def thinnest_web(cuts, limit):
     return best
 
 
-def solid_spots(m, axis, height):
-    """The outer outlines in one cut, as (low corners, high corners). Quicker than outlines(), so it can run many times."""
-    normal, flat = np.eye(3)[axis], [i for i in range(3) if i != axis]
-    lines, face = trimesh.intersections.mesh_plane(m, normal, normal * height, return_faces=True)
-    if not len(lines):
-        return np.zeros((0, 2)), np.zeros((0, 2))
-    p = lines[:, :, flat]
-    ends = np.unique(np.round(p.reshape(-1, 2), 4), axis=0, return_inverse=True)[1].reshape(-1, 2)
-    n = ends.max() + 1
-    count, group = connected_components(coo_matrix((np.ones(len(ends)), ends.T), shape=(n, n)), directed=False)
-    group = group[ends[:, 0]]
-    low, high = np.full((count, 2), np.inf), np.full((count, 2), -np.inf)
-    np.minimum.at(low, group, p.min(axis=1))
-    np.maximum.at(high, group, p.max(axis=1))
-    away = ((p.mean(axis=1) - ((low + high) / 2)[group]) * m.face_normals[face][:, flat]).sum(axis=1)
-    solid = np.bincount(group, away * np.linalg.norm(p[:, 1] - p[:, 0], axis=1), count) > 0      # a hole's surface faces its own middle
-    return low[solid], high[solid]
+def slicer(m, frame):
+    """Returns cut(height), quick enough to call hundreds of times on a big mesh. Closed meshes only. The last row of frame points up.
+    Plain arrays on purpose: trimesh hashes the whole mesh again each time one of its own arrays has been sliced."""
+    f, side = np.asarray(m.faces), np.asarray(m.faces_unique_edges)
+    at = np.asarray(m.vertices) @ np.asarray(frame, float).T
+    z, turn = at[:, 2][f], np.sign(np.linalg.det(frame))
+    low, high, owner = z.min(axis=1), z.max(axis=1), np.zeros(side.max() + 1, int)
+
+    def cut(height):
+        """Every triangle that crosses this height: (its number, where the outline enters and leaves it, the next triangle along, which outline)."""
+        face = np.flatnonzero((low <= height) & (high > height))
+        up = z[face] > height
+        ahead = np.roll(up, -1, axis=1)
+        ends, edge = [], []
+        for corner in ((up & ~ahead).argmax(axis=1), (~up & ahead).argmax(axis=1)):      # each triangle has one edge going down and one going up
+            a, b = at[f[face, corner]], at[f[face, (corner + 1) % 3]]
+            ends.append((a + (b - a) * ((height - a[:, 2]) / (b[:, 2] - a[:, 2]))[:, None])[:, :2])
+            edge.append(side[face, corner])
+        owner[edge[0]] = np.arange(len(face))                               # two triangles share an edge, so the way out of one is the way into the next
+        after = owner[edge[1]]
+        count, group = connected_components(coo_matrix((np.ones(len(face)), (np.arange(len(face)), after)), shape=(len(face),) * 2), directed=False)
+        return face, *ends, after, group, count
+
+    def spots(height):
+        """The outer outlines in one cut, as (low corners, high corners)."""
+        face, p, q, _, group, count = cut(height)
+        area = turn * np.bincount(group, p[:, 0] * q[:, 1] - p[:, 1] * q[:, 0], count)
+        a, b = np.full((count, 2), np.inf), np.full((count, 2), -np.inf)
+        np.minimum.at(a, group, np.minimum(p, q))
+        np.maximum.at(b, group, np.maximum(p, q))
+        return a[area > 0], b[area > 0]                                     # a hole runs the other way round
+
+    def same_until(height):
+        """If every wall is upright here, the outline stays the same up to this height."""
+        now = (low <= height) & (high > height)
+        return min(high[now].min(), low[low > height].min(initial=np.inf)) if now.any() and (np.abs(upright[now]) < 1e-9).all() else height
+
+    upright = np.asarray(m.face_normals) @ np.asarray(frame, float)[2]
+    cut.spots, cut.same_until = spots, same_until
+    return cut
 
 
 def thinnest_waist(m, limit):
     """Slice the part in all three directions. A tiny outline that grows on both sides is a neck. If it ends on one side it is only a tip."""
     best = []
     for axis in range(3):
+        cut, same = slicer(m, np.eye(3)[[*(i for i in range(3) if i != axis), axis]]), -np.inf
         level = np.unique(np.round(m.vertices[:, axis], 2))
         between = (level[:-1] + level[1:]) / 2                              # one cut per change of shape, so a short wire is not stepped over
         between = between[np.linspace(0, len(between) - 1, min(32, len(between))).astype(int)]
         even = level[0] + (np.arange(32) + 0.5) * (level[-1] - level[0]) / 32
         for height in np.unique(np.append(between, even)) + 1.3e-4:
-            for low, high in zip(*solid_spots(m, axis, height)):
-                if (high - low).max() >= limit - 1e-3:
-                    continue
+            if height < same:
+                continue                                                    # the same outline as the last cut, and nothing in it was tiny
+            lows, highs = cut.spots(height)
+            tiny = (highs - lows).max(axis=1, initial=0) < limit - 1e-3
+            if not tiny.any():
+                same = cut.same_until(height)
+            for low, high in zip(lows[tiny], highs[tiny]):
                 grows = 0
                 for step in (limit, -limit):
                     a, b, h = low, high, height
                     for _ in range(60):                                     # follow it for up to 60 small steps
                         h += step
-                        lo, hi = solid_spots(m, axis, h)
+                        lo, hi = cut.spots(h)
                         near = np.flatnonzero(((lo <= b + 1.5 * limit) & (hi >= a - 1.5 * limit)).all(axis=1))
                         if not len(near):
                             grows -= 1
