@@ -2,7 +2,7 @@
   python -m pytest -q tests/test_matrix.py -rx
 The render rows need Blender: the bpy wheel (Python 3.13) or the blender app on the path. Without either they are skipped.
 xfail rows are known gaps: a wrong part that check_stl.py passes. They are strict, so closing a gap turns the row red until you update it."""
-import contextlib, io, json, os, pathlib, re, shutil, subprocess, sys
+import contextlib, io, json, os, pathlib, re, shutil, subprocess, sys, tracemalloc, zipfile
 import cadquery as cq
 import matplotlib
 import numpy as np
@@ -308,7 +308,10 @@ def test_p08_find_holes(tmp_path, name):
 # ---------- known gaps ----------
 def two(overlap, y=0): return plate((10, 10, 10), hole=False).union(plate((10, 10, 10), hole=False).translate((10 - overlap, y, 10 - overlap)))
 
+def groove(gap): return plate((40, 30, 8), hole=False).cut(plate((10, 10, 8), hole=False)).cut(cq.Workplane("XY").center(0, 9 + gap).circle(4).extrude(8)).cut(plate((8, 10, 8), hole=False).translate((0, 14 + gap, 0)))
+
 NECKS = {
+    "round groove 0.2 mm from the flat side of a square hole": (lambda: groove(0.2), []),
     "neck: blocks overlap 0.05 mm along an edge": (lambda: two(0.05), []),
     "neck: blocks overlap 0.05 mm at a corner": (lambda: two(0.05, 9.95), []),
     "neck: cones joined by a 0.1 mm tip": (lambda: cone(5, 0.05, 5).union(cone(0.05, 5, 5, z=5)), []),
@@ -322,6 +325,7 @@ WAISTS = {
     "neck: blocks joined by a 0.2 mm wire": (lambda: far(3).union(cq.Workplane("YZ").center(0, 5).circle(0.1).extrude(13)), []),
     "neck: 2 mm long wire, 400 mm part": (lambda: far(2, 200).union(cq.Workplane("YZ").center(33, 5).circle(0.15).extrude(200)), []),
     "neck: upright wire": (lambda: plate((10, 10, 10), hole=False).union(plate((10, 10, 10), hole=False).translate((0, 0, 13))).union(cq.Workplane("XY").circle(0.1).extrude(15)), []),
+    "neck: short wire between two rounded blocks": (lambda: (b := plate((60, 40, 20), hole=False).edges().fillet(6)).union(b.translate((61, 0, 0))).union(cq.Workplane("YZ").center(0, 10).circle(0.1).extrude(65)), []),
     "neck: diagonal wire": (lambda: plate((10, 10, 10), hole=False).union(plate((10, 10, 10), hole=False).translate((14, 14, 14))).union(cq.Workplane(cq.Plane((0, 0, 5), normal=(1, 1, 1))).circle(0.1).extrude(24)), []),
     "neck: block hanging from an arm by a wire": (lambda: plate((10, 10, 30), hole=False).union(plate((30, 10, 5), hole=False).translate((10, 0, 20))).union(plate((8, 8, 5), hole=False).translate((18, 0, 5))).union(cq.Workplane("XY").center(18, 0).circle(0.1).extrude(15).translate((0, 0, 7))), []),
 }
@@ -431,6 +435,29 @@ def test_p11_first_hit_agrees_with_trimesh(tmp_path, name):
     assert np.isfinite(want).any() and np.allclose(far, want, atol=1e-6), np.flatnonzero(~np.isclose(far, want, atol=1e-6))
 
 
+def test_p13_nearest_agrees_with_all_pairs():
+    import check_stl
+    rng = np.random.default_rng(2); found = 0
+    def ragged(corners, x):
+        a = np.sort(rng.random(corners)) * 2 * np.pi
+        return np.column_stack([np.cos(a) + x, np.sin(a)])[[*range(corners), 0]]
+    for n in (3, 40, 180):
+        for far in np.arange(1.7, 2.6, 0.05):
+            p, q = ragged(n, 0), ragged(70, far)
+            fine = lambda loop: np.vstack([np.linspace(a, b, 60) for a, b in zip(loop[:-1], loop[1:])])
+            want = min(np.linalg.norm(p[:, None] - fine(q), axis=2).min(), np.linalg.norm(q[:, None] - fine(p), axis=2).min())
+            got = check_stl.nearest(p, q, 0.4); found += got < 0.4
+            assert abs(got - want) < 0.01 if want < 0.39 else got > 0.38, (n, far, got, want)
+    assert found > 10
+
+def test_p13_long_outlines_fit_in_memory():
+    import check_stl
+    a = np.linspace(0, 2 * np.pi, 12001); circle = np.column_stack([np.cos(a), np.sin(a)])
+    tracemalloc.start()
+    gap = check_stl.nearest(50 * circle, 49.7 * circle, 0.4); peak = tracemalloc.get_traced_memory()[1]; tracemalloc.stop()
+    assert abs(gap - 0.3) < 1e-3 and peak < 50e6, (gap, peak)                   # comparing all points with all edges ran out of memory here
+
+
 # ---------- thin necks and webs (patch 09) ----------
 @pytest.mark.parametrize("name", NECKS)
 def test_p09_thin_spot(tmp_path, name):
@@ -441,6 +468,7 @@ def test_p09_thin_spot(tmp_path, name):
 
 THIN_BUT_FINE = {
     "blocks overlap 0.4 mm": (lambda: two(0.4), []),
+    "round groove 0.6 mm from the flat side of a square hole": (lambda: groove(0.6), []),
     "0.5 mm between a hole and the side": (lambda: plate(at=(16.5, 0)), []),
     "wedge that ends in a sharp edge": (lambda: cq.Workplane("XZ").polyline([(0, 0), (40, 0), (40, 8)]).close().extrude(20), []),
     "ring with a round section": (lambda: ring(20, 5), []),

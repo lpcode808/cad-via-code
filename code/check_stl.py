@@ -223,10 +223,9 @@ def first_hit(m, start, look, skip, limit):
     low, high = m.triangles.min(axis=1), m.triangles.max(axis=1)
     least, most = np.minimum(start, start + limit * look) - 1e-6, np.maximum(start, start + limit * look) + 1e-6
     far, face = np.full(len(start), np.inf), np.zeros(len(start), int)
-    for part in np.array_split(order, len(order) // 300 + 1):
-        if not len(part):
-            continue
-        close = np.flatnonzero(((low <= most[part].max(axis=0)) & (high >= least[part].min(axis=0))).all(axis=1))
+    touching = lambda rays, tris: tris[((low[tris] <= most[rays].max(axis=0, initial=-np.inf)) & (high[tris] >= least[rays].min(axis=0, initial=np.inf))).all(axis=1)]
+    big = [(rays, touching(rays, np.arange(len(low)))) for rays in np.array_split(order, len(order) // 1500 + 1)]
+    for part, close in ((part, touching(part, tris)) for rays, tris in big for part in np.array_split(rays, len(rays) // 50 + 1)):
         i, j = np.nonzero(((low[close] <= most[part][:, None]) & (high[close] >= least[part][:, None])).all(axis=2))      # only pairs whose boxes touch
         ray, tri = part[i], close[j]
         v0, v1, v2 = m.triangles[tri].transpose(1, 0, 2)
@@ -302,7 +301,9 @@ def thin_sheets(m, limit):
                 ends = label[f[crossed[group == g][0]]]
                 if ends.min() != ends.max() and thick[ends].all():
                     middle = (p[group == g].min(axis=0) + p[group == g].max(axis=0)) / 2 @ frame[:2] + height * away[i]
-                    found.append((w, "a sheet at ({:.1f}, {:.1f}, {:.1f})".format(*(middle + 0.0))))
+                    wide = float(np.ptp(p[group == g], axis=0).max())
+                    kind, w = ("sheet", w) if wide >= limit else ("neck", wide)      # narrow both ways: a wire
+                    found.append((w, "a {} at ({:.1f}, {:.1f}, {:.1f})".format(kind, *(middle + 0.0))))
     return found
 
 
@@ -326,6 +327,22 @@ def pieces_after_cut(m, z, cut, origin, limit):
     return 2 * total[:, 0] > limit * total[:, 1], label                     # a plate of thickness t has volume = t x area / 2
 
 
+def nearest(p, q, limit):
+    """The least distance between two outlines, or infinite when it is well over the limit. The nearest point can be a corner of either one.
+    Takes a few points at a time with only the edges near them: all points with all edges needs gigabytes on a long outline."""
+    best = np.inf
+    for a, b in ((p, q), (q, p)):
+        start, step = b[:-1], np.diff(b, axis=0)
+        low, high = np.minimum(start, b[1:]) - limit, np.maximum(start, b[1:]) + limit
+        for part in np.array_split(a, len(a) // 50 + 1):
+            near = ((low <= part.max(axis=0)) & (high >= part.min(axis=0))).all(axis=1)
+            if near.any():
+                d, look = step[near], part[:, None] - start[near]
+                along = np.clip((look * d).sum(axis=2) / np.maximum((d**2).sum(axis=1), 1e-12), 0, 1)
+                best = min(best, np.linalg.norm(look - along[:, :, None] * d, axis=2).min())
+    return best
+
+
 def webs(loops, limit):
     """Thin material between a hole and the outside, or between two holes, in one cut. Returns (thickness, hole centre)."""
     box = [(p.min(axis=0), p.max(axis=0)) for p in loops]
@@ -338,10 +355,7 @@ def webs(loops, limit):
                 continue
             if inside(q[0], p):
                 continue                                                    # a loose piece in the hole: the space between is air
-            a, step = q[:-1], np.diff(q, axis=0)
-            along = np.clip(((p[:, None] - a) * step).sum(axis=2) / np.maximum((step**2).sum(axis=1), 1e-12), 0, 1)
-            gap = np.linalg.norm(p[:, None] - a - along[:, :, None] * step, axis=2).min()
-            if gap < limit - 1e-3:
+            if (gap := nearest(p, q, limit)) < limit - 1e-3:
                 best.append((float(gap), tuple(((box[i][0] + box[i][1]) / 2).round(1) + 0.0)))
     return best
 
@@ -442,8 +456,10 @@ def thinnest_waist(m, limit):
 def thin_row(m, min_wall, cuts):
     """A sheet can be a mistake or a hinge, and the file cannot say which. So without a --min-wall it is a SKIP, not a FAIL."""
     limit = 0.4 if min_wall is None else min_wall
-    sheet = min(thin_sheets(m, limit), default=None)
-    thin = min(thinnest_neck(m, limit) + thinnest_web(cuts, limit) + thinnest_waist(m, limit) + ([sheet] if sheet and min_wall else []), default=None)
+    joints = thin_sheets(m, limit)
+    sheet = min((j for j in joints if j[1].startswith("a sheet")), default=None)
+    sure = joints if min_wall else [j for j in joints if j[1].startswith("a neck")]      # a wire is never a hinge
+    thin = min(thinnest_neck(m, limit) + thinnest_web(cuts, limit) + thinnest_waist(m, limit) + sure, default=None)
     if sheet and not thin:
         return ("thinnest spot", None, f"{sheet[0]:.2f} at {sheet[1]}, which is all that joins two blocks. A hinge? Add --min-wall {np.floor(sheet[0] * 100 + 0.1) / 100:g}. If not, make it thicker", None)
     return ("thinnest spot", f"{limit:g} or more", f"{thin[0]:.2f} at {thin[1]}" if thin else "nothing thinner found", thin is None)
