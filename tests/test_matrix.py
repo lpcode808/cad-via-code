@@ -303,7 +303,55 @@ WAISTS = {
     "neck: diagonal wire": (lambda: plate((10, 10, 10), hole=False).union(plate((10, 10, 10), hole=False).translate((14, 14, 14))).union(cq.Workplane(cq.Plane((0, 0, 5), normal=(1, 1, 1))).circle(0.1).extrude(24)), []),
     "neck: block hanging from an arm by a wire": (lambda: plate((10, 10, 30), hole=False).union(plate((30, 10, 5), hole=False).translate((10, 0, 20))).union(plate((8, 8, 5), hole=False).translate((18, 0, 5))).union(cq.Workplane("XY").center(18, 0).circle(0.1).extrude(15).translate((0, 0, 7))), []),
 }
-GAPS = {"join: blocks held by a 0.2 mm sheet, which could be a hinge": (lambda: far(3).union(cq.Workplane("XY").box(23, 10, 0.2).translate((6.5, 0, 5))), [])}
+def block(x, y, z, at=(0, 0, 0)): return plate((x, y, z), hole=False).translate(at)
+def rod(d, h, z=0): return cq.Workplane("XY").circle(d / 2).extrude(h).translate((0, 0, z))
+def sheet(thick=0.2, wide=10): return far(3).union(block(11, wide, thick, (6.5, 0, 5)))
+def turned(part, tmp):
+    m = trimesh.load(save(part, tmp / "flat.stl")); m.apply_transform(trimesh.transformations.random_rotation_matrix(np.random.default_rng(3).random(3)))
+    return on_bed(m)
+
+# ---------- thin sheets (patch 12) ----------
+SHEETS = {  # a sheet is all that joins two blocks: SKIP without a --min-wall, FAIL with one, PASS when --min-wall allows it
+    "lying flat, 0.2 mm": sheet,
+    "lying flat, 0.39 mm": lambda: sheet(0.39),
+    "standing up, 0.3 mm": lambda: far(3).union(block(11, 0.3, 10, (6.5, 0, 0))),
+    "turned 45 degrees": lambda: sheet().rotate((0, 0, 0), (0, 0, 1), 45),
+    "two strips side by side": lambda: sheet().cut(block(3, 3, 20, (6.5, 0, 0))),
+    "with holes in it": lambda: sheet().cut(cq.Workplane("XY").pushPoints([(6.5, -3), (6.5, 0), (6.5, 3)]).circle(0.8).extrude(20)),
+    "block carried by a 0.3 mm fin": lambda: block(30, 30, 3).union(block(0.3, 20, 10, (0, 0, 3))).union(block(12, 20, 6, (0, 0, 12))),
+    "0.3 mm living hinge": lambda: THIN_BUT_FINE["0.3 mm living hinge"][0](),
+    "two 0.3 mm snap-off tabs": lambda: far(1).union(block(3, 1, 0.3, (5.5, -3, 0))).union(block(3, 1, 0.3, (5.5, 3, 0))),
+}
+
+@pytest.mark.parametrize("name", [*SHEETS, "turned any way up"])
+def test_p12_sheet(tmp_path, name):
+    path = save(SHEETS[name]() if name in SHEETS else turned(sheet(), tmp_path), tmp_path / "part.stl")
+    code, out = gate(path); assert code == 0 and "SKIP thinnest spot" in out and "a sheet at" in out, out
+    code, out = gate(path, "--min-wall", 0.4); assert code == 1 and "FAIL thinnest spot" in out, out
+    code, out = gate(path, "--min-wall", re.search(r"Add --min-wall ([\d.]+)\.", gate(path)[1])[1]); assert code == 0 and "PASS thinnest spot" in out, out
+
+NOT_SHEETS = {  # thin, but nothing hangs from it, or something thicker holds the part together. Must pass even with --min-wall 0.4
+    "0.4 mm sheet": lambda: sheet(0.4),
+    "0.3 mm fin on a slab": lambda: block(40, 20, 3).union(block(30, 0.3, 8, (0, 0, 3))),
+    "heat sink, 20 fins of 0.3 mm": lambda: block(40, 40, 3).union(cq.Workplane("XY").pushPoints([(-19 + 2 * i, 0) for i in range(20)]).rect(0.3, 40).extrude(15)),
+    "0.3 mm pane in a thick frame": lambda: block(40, 40, 5).cut(block(30, 30, 5)).union(block(32, 32, 0.3, (0, 0, 2))),
+    "0.3 mm flange round a shaft": lambda: rod(10, 30).union(rod(30, 0.3, 12)),
+    "sheet beside a thick bar": lambda: sheet().union(block(15, 3, 3, (6.5, 0, 0))),
+    "0.3 mm rib between posts on a base": lambda: block(40, 10, 3).union(block(5, 5, 15, (-10, 0, 0))).union(block(5, 5, 15, (10, 0, 0))).union(block(18, 0.3, 10, (0, 0, 3))),
+    "raised text": lambda: THIN_BUT_FINE["raised text"][0](),
+    "engraved text": lambda: plate(hole=False).faces(">Z").workplane().text("Abg&8", 12, -0.6),
+}
+
+@pytest.mark.parametrize("name", NOT_SHEETS)
+def test_p12_no_false_alarm(tmp_path, name):
+    code, out = gate(save(NOT_SHEETS[name](), tmp_path / "part.stl", 0.1), "--min-wall", 0.4)
+    assert code == 0 and "PASS thinnest spot" in out, out
+
+GAPS = {  # joints the sheet check cannot see: no sharp inside corner, no single flat cut that parts them, or a bore that keeps the inside surface in one piece
+    "sheet that blends into the blocks": (lambda: cq.Workplane("XZ").lineTo(10, 0).threePointArc((5.1, 5), (10, 10)).lineTo(0, 10).threePointArc((4.9, 5), (0, 0)).close().extrude(10), ["--min-wall", 0.4]),
+    "0.3 mm disc between a hub and a rim": (lambda: rod(10, 8).union(cq.Workplane("XY").circle(20).circle(17).extrude(8)).union(rod(36, 0.3, 3)), ["--min-wall", 0.4]),
+    "0.3 mm tube between two bored rings": (lambda: rod(12, 5).union(rod(12, 5, 12)).union(rod(8, 17)).cut(rod(7.4, 20)), ["--min-wall", 0.4]),
+}
 
 # ---------- smooth necks and wires (patch 10) ----------
 @pytest.mark.parametrize("name", WAISTS)
