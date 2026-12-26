@@ -4,6 +4,7 @@ The render rows need Blender: the bpy wheel (Python 3.13) or the blender app on 
 xfail rows are known gaps: a wrong part that check_stl.py passes. They are strict, so closing a gap turns the row red until you update it."""
 import contextlib, io, json, os, pathlib, re, shutil, subprocess, sys
 import cadquery as cq
+import matplotlib
 import numpy as np
 import pytest
 import trimesh
@@ -12,6 +13,7 @@ ROOT = pathlib.Path(os.environ.get("MATRIX_ROOT", pathlib.Path(__file__).resolve
 CODE, HOOD = ROOT / "code", ROOT / "code/under-the-hood"
 sys.path[:0] = [str(CODE), str(HOOD)]
 SMALL, BIG320, BIG400 = (40, 20, 8), (320, 160, 8), (400, 200, 8)
+FONT = str(pathlib.Path(matplotlib.get_data_path()) / "fonts/ttf/DejaVuSans.ttf")      # letters from a system font differ in width from one machine to the next
 
 
 # ---------- parts ----------
@@ -339,7 +341,7 @@ NOT_SHEETS = {  # thin, but nothing hangs from it, or something thicker holds th
     "sheet beside a thick bar": lambda: sheet().union(block(15, 3, 3, (6.5, 0, 0))),
     "0.3 mm rib between posts on a base": lambda: block(40, 10, 3).union(block(5, 5, 15, (-10, 0, 0))).union(block(5, 5, 15, (10, 0, 0))).union(block(18, 0.3, 10, (0, 0, 3))),
     "raised text": lambda: THIN_BUT_FINE["raised text"][0](),
-    "engraved text": lambda: plate(hole=False).faces(">Z").workplane().text("Abg&8", 12, -0.6),
+    "engraved text": lambda: plate(hole=False).faces(">Z").workplane().text("Abg&8", 10, -0.6, fontPath=FONT),
 }
 
 @pytest.mark.parametrize("name", NOT_SHEETS)
@@ -423,7 +425,7 @@ THIN_BUT_FINE = {
     "wedge that ends in a sharp edge": (lambda: cq.Workplane("XZ").polyline([(0, 0), (40, 0), (40, 8)]).close().extrude(20), []),
     "ring with a round section": (lambda: ring(20, 5), []),
     "cup with a rounded rim": (lambda: cup().faces(">Z").edges().fillet(0.9), []),
-    "raised text": (lambda: plate(hole=False).faces(">Z").workplane().text("Abg&8", 12, 0.6, combine=True), ["--size", 40, 20, 8.6]),      # --size proves the text is there
+    "raised text": (lambda: plate(hole=False).faces(">Z").workplane().text("Abg&8", 10, 0.6, combine=True, fontPath=FONT), ["--size", 40, 20, 8.6]),      # --size proves the text is there
     "0.3 mm living hinge": (lambda: plate((20, 20, 3), hole=False).translate((-10.5, 0, 0)).union(plate((20, 20, 3), hole=False).translate((10.5, 0, 0))).union(plate((2, 20, 0.3), hole=False)), []),
     "loose pin 0.3 mm from its hole": (lambda: plate().union(cq.Workplane("XY").circle(2.7).extrude(8)), ["--bodies", 2]),
 }
