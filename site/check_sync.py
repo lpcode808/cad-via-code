@@ -73,6 +73,7 @@ def main():
     import build_site
     assert build_site.fix_md_links('<a href="guide/01-plan-the-part.md#L01">x</a>') == '<a href="guide/1-plan-the-part.html#L01">x</a>'
     assert build_site.fix_md_links('<a href="../guide/04-check-the-mesh.md">x</a>') == '<a href="../guide/4-check-the-mesh.html">x</a>'
+    assert build_site.fix_md_links('<a href="assets/figures/">x</a>') == '<a href="https://github.com/lpcode808/cad-via-code/tree/main/assets/figures">x</a>'
     assert build_site.fix_md_links('<a href="tools/blender.md">x</a>') == '<a href="tools/blender.html">x</a>'
     assert build_site.fix_md_links('<a href="../tools/mesh.md#L77">x</a>') == '<a href="../tools/mesh.html#L77">x</a>'
 

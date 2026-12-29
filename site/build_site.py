@@ -35,7 +35,7 @@ def is_pitfall(l):
 def esc(t): return re.sub(r'`([^`]+)`', r'<code>\1</code>', html.escape(t, quote=False))
 ROOT_PAGES = {'recipes', 'appendix', 'diagrams', 'visuals', 'under-the-hood', 'EXAMPLES', 'CONTRIBUTING'}
 def fix_md_links(body):
-    """Turn links to .md files into links to the built .html pages."""
+    """Turn links to .md files into links to the built .html pages, and links to a folder into links to GitHub, because a site cannot list a folder."""
     def one(m):
         path, frag = m.group(1), m.group(2) or ''
         if path in ('README', '../README'): return f'href="{path[:-6]}index.html{frag}"'
@@ -46,6 +46,7 @@ def fix_md_links(body):
         if path.startswith(('tools/', '../tools/')):
             return f'href="{path}.html{frag}"'
         return m.group(0)
+    body = re.sub(r'href="(?:\.\./)*([^":#]+)/"', r'href="https://github.com/lpcode808/cad-via-code/tree/main/\1"', body)
     return re.sub(r'href="([^":]+)\.md(#[^"]*)?"', one, body)
 def figure(body):
     """Wrap every image in a figure with a link to the full size and an optional caption from the title text."""
@@ -75,7 +76,7 @@ def rel(depth): return '../' * depth
 CSS = """
 :root{color-scheme:dark;--paper:oklch(.2 .025 255);--paper-2:oklch(.245 .028 255);--paper-3:oklch(.31 .03 255);--ink:oklch(.93 .02 85);--ink-2:oklch(.81 .02 85);--ink-3:oklch(.67 .02 85);--rule:oklch(.43 .04 240);--rule-soft:oklch(.31 .03 240);--pencil:oklch(.7 .16 32);--ok:oklch(.75 .13 150);--maybe:oklch(.8 .12 85);--clash:oklch(.7 .16 32);
 --display:"Bricolage Grotesque","Arial Narrow",system-ui,sans-serif;--body:"Source Serif 4",Georgia,serif;--mono:"Courier Prime","Courier New",monospace;--gutter:clamp(16px,4vw,56px)}
-:root[data-theme=light]{color-scheme:light;--paper:oklch(.965 .018 85);--paper-2:oklch(.93 .025 85);--paper-3:oklch(.89 .03 85);--ink:oklch(.24 .03 255);--ink-2:oklch(.42 .03 255);--ink-3:oklch(.53 .025 255);--rule:oklch(.8 .045 235);--rule-soft:oklch(.88 .03 235);--pencil:oklch(.56 .18 28);--ok:oklch(.45 .13 150);--maybe:oklch(.5 .12 70);--clash:oklch(.5 .18 28)}
+:root[data-theme=light]{color-scheme:light;--paper:oklch(.965 .018 85);--paper-2:oklch(.93 .025 85);--paper-3:oklch(.89 .03 85);--ink:oklch(.24 .03 255);--ink-2:oklch(.42 .03 255);--ink-3:oklch(.51 .025 255);--rule:oklch(.8 .045 235);--rule-soft:oklch(.88 .03 235);--pencil:oklch(.56 .18 28);--ok:oklch(.45 .13 150);--maybe:oklch(.5 .12 70);--clash:oklch(.5 .18 28)}
 img{max-width:100%;height:auto;border-radius:4px}
 *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:400 1.0625rem/1.6 var(--body);overflow-x:clip}
 a{color:var(--ink);text-decoration-color:var(--rule);text-decoration-thickness:2px;text-underline-offset:3px}a:hover{text-decoration-color:var(--pencil)}

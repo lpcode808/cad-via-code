@@ -2,7 +2,7 @@
   python -m pytest -q tests/test_matrix.py -rx
 The render rows need Blender: the bpy wheel (Python 3.13) or the blender app on the path. Without either they are skipped.
 xfail rows are known gaps: a wrong part that check_stl.py passes. They are strict, so closing a gap turns the row red until you update it."""
-import contextlib, io, json, os, pathlib, re, shutil, subprocess, sys
+import contextlib, io, json, os, pathlib, re, shutil, subprocess, sys, tracemalloc, zipfile
 import cadquery as cq
 import matplotlib
 import numpy as np
@@ -122,6 +122,24 @@ def test_p01_checker(tmp_path, name):
     code, out = gate_without_networkx(path, *args) if name.startswith("open") else gate(path, *args)
     assert code == want and say in out, f"exit {code}\n{out}"
 
+def test_p13_3mf_in_inches_is_measured_in_mm(tmp_path):
+    whole, inch = tmp_path / "whole.3mf", tmp_path / "part.3mf"
+    trimesh.load(save(plate(), tmp_path / "a.stl")).export(whole)
+    with zipfile.ZipFile(whole) as a, zipfile.ZipFile(inch, "w") as b:
+        for n in a.namelist(): b.writestr(n, a.read(n).replace(b'unit="millimeter"', b'unit="inch"'))
+    assert b'unit="inch"' in b"".join(zipfile.ZipFile(inch).read(n) for n in zipfile.ZipFile(inch).namelist())
+    assert gate(whole, *sized(SMALL, *hole(6, 0, 0)))[0] == 0
+    code, out = gate(inch, "--size", *SMALL); assert code == 1 and "1016.0" in out and "its unit is the inch" in out, out      # a slicer opens it a metre wide
+    assert "152.40 x 152.40 wide" in run(CODE / "find_holes.py", inch, cwd=tmp_path).stdout
+
+def test_p13_only_zero_size_triangles(tmp_path):
+    code, out = gate(save(trimesh.Trimesh([[0, 0, 0], [1, 0, 0]], [[0, 0, 0], [0, 1, 1]], process=False), tmp_path / "part.stl"))
+    assert code == 1 and "FAIL file has triangles" in out and "ignoring 2 zero-size" in out, out
+
+@pytest.mark.parametrize("args", [["--min-wall", "nan"], ["--size", 40, 20, "inf"], ["--hole", "nan", 0, 0]], ids=lambda a: a[0])
+def test_p13_not_a_number_is_refused(tmp_path, args):
+    assert gate(save(plate(), tmp_path / "part.stl"), *args)[0] == 2            # --min-wall nan used to turn the check off and say PASS
+
 def test_p01_checker_half_a_download(tmp_path):
     whole = save(plate(), tmp_path / "a.stl").read_bytes()
     code, out = gate(save(whole[:len(whole) // 2], tmp_path / "part.stl"), "--size", *SMALL)
@@ -160,6 +178,17 @@ def grown(m, k): m = m.copy(); m.apply_scale(k); m.apply_translation((0, 0, -m.b
 
 def on_bed(m): return grown(m, 1)
 
+def bracket(*drilled):
+    """Two 4 mm arms, 20 mm apart, on one upright. The hole goes only through the arms named: "low", "high"."""
+    b = plate((60, 30, 28), hole=False).cut(plate((50, 30, 20), hole=False).translate((5, 0, 4)))
+    for arm in drilled: b = b.cut(cq.Workplane("XY").circle(3).extrude(4).translate((0, 0, {"low": 0, "high": 24}[arm])))
+    return b
+
+def bored_dome(plug=None):
+    """A dome with a 6 mm hole beside its middle. The dome has hundreds of levels, so a thin plug is easy to step over."""
+    d = dome().cut(cq.Workplane("XY").center(8, 0).circle(3).extrude(60))
+    return d if plug is None else d.union(plug.translate((8, 0, 9.03)))
+
 def horn(): return on_bed(trimesh.creation.torus(5, 5, major_sections=48, minor_sections=48))      # a ring whose hole has shrunk to a point
 
 def ring(big, small): return cq.Workplane("XZ").center(big, 0).circle(small).revolve(360, (-big, 0, 0), (-big, 1, 0)).translate((0, 0, small))
@@ -196,6 +225,12 @@ ATTACKS = {  # harder versions of the same faults
     "depth: 0.2 mm skin across the middle": (lambda: plate().union(cq.Workplane("XY").workplane(offset=4).circle(3).extrude(0.2)), hole(6, 0, 0), "blocked from 4.00 to 4.20"),
     "depth: 5 mm deep from the wrong side": (lambda: plate(depth=5).rotate((0, 0, 4), (1, 0, 4), 180), hole(6, 0, 0, 5), "FAIL hole"),
     "depth: 0.3 mm too deep": (lambda: plate(depth=5.3), hole(6, 0, 0, 5), "FAIL hole"),
+    "arm: the lower one was never drilled": (lambda: bracket("high"), hole(6, 0, 0), "4.00 deep from the top, then a gap, then solid from 0.00 to 4.00"),
+    "arm: the upper one was never drilled": (lambda: bracket("low"), hole(6, 0, 0), "4.00 deep from the bottom, then a gap, then solid from 24.00 to 28.00"),
+    "arm: drilled through the wrong one": (lambda: bracket("low"), hole(6, 0, 0, 4), "FAIL hole"),
+    "plug: 0.1 mm skin inside a dome": (lambda: bored_dome(cq.Workplane("XY").circle(3.05).extrude(0.1)), hole(6, 8, 0), "blocked from 9.03 to 9.13"),
+    "plug: 0.2 mm ring inside a dome": (lambda: bored_dome(cq.Workplane("XY").circle(3.05).circle(2).extrude(0.2)), hole(6, 8, 0), "blocked from 9.03 to 9.23"),
+    "plug: half the hole, inside a dome": (lambda: bored_dome(cq.Workplane("XY").circle(3.05).extrude(0.2).intersect(cq.Workplane("XY").box(10, 10, 9).translate((5.5, 0, 0)))), hole(6, 8, 0), "blocked from 9.03 to 9.23"),
     "shape: square hole of the same width": (lambda: plate(hole=False).faces(">Z").workplane().rect(6, 6).cutThruAll(), hole(6, 0, 0), "FAIL hole"),
     "side: breaks through by 0.1 mm": (lambda: plate(at=(17.1, 0)), hole(6, 17.1, 0), "FAIL hole"),
     "pinch: 400 mm part": (lambda: grown(pinch(), 170), [], "FAIL pinched points"),
@@ -210,6 +245,9 @@ GOOD = {  # correct parts that a stricter checker could wrongly reject
     "counterbored hole": (lambda: plate(hole=False).faces(">Z").workplane().cboreHole(6, 10, 5), hole(6, 0, 0)),
     "hole beside a 40 mm tower": (lambda: plate().union(cq.Workplane("XY").box(6, 6, 40, centered=(True, True, False)).translate((15, 0, 0))), hole(6, 0, 0)),
     "off-centre hole through a dome": (lambda: dome().cut(cq.Workplane("XY").center(10, 0).circle(3).extrude(60)), hole(6, 10, 0)),
+    "bracket, both arms drilled": (lambda: bracket("low", "high"), hole(6, 0, 0)),
+    "bracket, upper arm drilled, with its depth": (lambda: bracket("high"), hole(6, 0, 0, 4)),
+    "bracket, lower arm drilled, with its depth": (lambda: bracket("low"), hole(6, 0, 0, -4)),
     "72 holes, 400 mm part": (lambda: solid(BIG400, *grid()), ["--volume", 623714.0, *sum([hole(*g) for g in grid()], [])]),
     "400 mm part, default tolerance": (lambda: plate(BIG400), sized(BIG400)),
     "400 mm disc, default tolerance": (lambda: disc(400), ["--volume", 1005309.6]),
@@ -288,7 +326,10 @@ def test_p08_find_holes(tmp_path, name):
 # ---------- known gaps ----------
 def two(overlap, y=0): return plate((10, 10, 10), hole=False).union(plate((10, 10, 10), hole=False).translate((10 - overlap, y, 10 - overlap)))
 
+def groove(gap): return plate((40, 30, 8), hole=False).cut(plate((10, 10, 8), hole=False)).cut(cq.Workplane("XY").center(0, 9 + gap).circle(4).extrude(8)).cut(plate((8, 10, 8), hole=False).translate((0, 14 + gap, 0)))
+
 NECKS = {
+    "round groove 0.2 mm from the flat side of a square hole": (lambda: groove(0.2), []),
     "neck: blocks overlap 0.05 mm along an edge": (lambda: two(0.05), []),
     "neck: blocks overlap 0.05 mm at a corner": (lambda: two(0.05, 9.95), []),
     "neck: cones joined by a 0.1 mm tip": (lambda: cone(5, 0.05, 5).union(cone(0.05, 5, 5, z=5)), []),
@@ -302,6 +343,7 @@ WAISTS = {
     "neck: blocks joined by a 0.2 mm wire": (lambda: far(3).union(cq.Workplane("YZ").center(0, 5).circle(0.1).extrude(13)), []),
     "neck: 2 mm long wire, 400 mm part": (lambda: far(2, 200).union(cq.Workplane("YZ").center(33, 5).circle(0.15).extrude(200)), []),
     "neck: upright wire": (lambda: plate((10, 10, 10), hole=False).union(plate((10, 10, 10), hole=False).translate((0, 0, 13))).union(cq.Workplane("XY").circle(0.1).extrude(15)), []),
+    "neck: short wire between two rounded blocks": (lambda: (b := plate((60, 40, 20), hole=False).edges().fillet(6)).union(b.translate((61, 0, 0))).union(cq.Workplane("YZ").center(0, 10).circle(0.1).extrude(65)), []),
     "neck: diagonal wire": (lambda: plate((10, 10, 10), hole=False).union(plate((10, 10, 10), hole=False).translate((14, 14, 14))).union(cq.Workplane(cq.Plane((0, 0, 5), normal=(1, 1, 1))).circle(0.1).extrude(24)), []),
     "neck: block hanging from an arm by a wire": (lambda: plate((10, 10, 30), hole=False).union(plate((30, 10, 5), hole=False).translate((10, 0, 20))).union(plate((8, 8, 5), hole=False).translate((18, 0, 5))).union(cq.Workplane("XY").center(18, 0).circle(0.1).extrude(15).translate((0, 0, 7))), []),
 }
@@ -411,6 +453,29 @@ def test_p11_first_hit_agrees_with_trimesh(tmp_path, name):
     assert np.isfinite(want).any() and np.allclose(far, want, atol=1e-6), np.flatnonzero(~np.isclose(far, want, atol=1e-6))
 
 
+def test_p13_nearest_agrees_with_all_pairs():
+    import check_stl
+    rng = np.random.default_rng(2); found = 0
+    def ragged(corners, x):
+        a = np.sort(rng.random(corners)) * 2 * np.pi
+        return np.column_stack([np.cos(a) + x, np.sin(a)])[[*range(corners), 0]]
+    for n in (3, 40, 180):
+        for far in np.arange(1.7, 2.6, 0.05):
+            p, q = ragged(n, 0), ragged(70, far)
+            fine = lambda loop: np.vstack([np.linspace(a, b, 60) for a, b in zip(loop[:-1], loop[1:])])
+            want = min(np.linalg.norm(p[:, None] - fine(q), axis=2).min(), np.linalg.norm(q[:, None] - fine(p), axis=2).min())
+            got = check_stl.nearest(p, q, 0.4); found += got < 0.4
+            assert abs(got - want) < 0.01 if want < 0.39 else got > 0.38, (n, far, got, want)
+    assert found > 10
+
+def test_p13_long_outlines_fit_in_memory():
+    import check_stl
+    a = np.linspace(0, 2 * np.pi, 12001); circle = np.column_stack([np.cos(a), np.sin(a)])
+    tracemalloc.start()
+    gap = check_stl.nearest(50 * circle, 49.7 * circle, 0.4); peak = tracemalloc.get_traced_memory()[1]; tracemalloc.stop()
+    assert abs(gap - 0.3) < 1e-3 and peak < 50e6, (gap, peak)                   # comparing all points with all edges ran out of memory here
+
+
 # ---------- thin necks and webs (patch 09) ----------
 @pytest.mark.parametrize("name", NECKS)
 def test_p09_thin_spot(tmp_path, name):
@@ -421,6 +486,7 @@ def test_p09_thin_spot(tmp_path, name):
 
 THIN_BUT_FINE = {
     "blocks overlap 0.4 mm": (lambda: two(0.4), []),
+    "round groove 0.6 mm from the flat side of a square hole": (lambda: groove(0.6), []),
     "0.5 mm between a hole and the side": (lambda: plate(at=(16.5, 0)), []),
     "wedge that ends in a sharp edge": (lambda: cq.Workplane("XZ").polyline([(0, 0), (40, 0), (40, 8)]).close().extrude(20), []),
     "ring with a round section": (lambda: ring(20, 5), []),
@@ -484,6 +550,15 @@ def test_p07_find_holes(tmp_path, name):
     part, say, cuts = HOLES[name]
     r = run(CODE / "find_holes.py", save(part(), tmp_path / "part.stl"), cwd=tmp_path)
     assert r.returncode == 0 and say in r.stdout and r.stdout.count("wide, centre") == cuts, r.stdout + r.stderr[-300:]
+
+@pytest.mark.parametrize("name, data, args, code, say", [
+    ("random.stl", bytes(range(256)) * 9, [], 1, "does not open as a mesh"), ("empty.stl", bytes(84), [], 1, "no triangles"), ("missing.stl", None, [], 1, "no such file"),
+    ("good.stl", plate, ["--axis", "q"], 2, "invalid choice"), ("good.stl", plate, ["--axis"], 2, "expected one argument"),
+    ("open.stl", lambda: raw(M, M.faces[1:]), [], 0, "not a closed solid")], ids=["random bytes", "no triangles", "no file", "wrong axis", "no axis", "open mesh"])
+def test_p13_find_holes_explains_a_bad_file_or_option(tmp_path, name, data, args, code, say):
+    if data is not None: save(data() if callable(data) else data, tmp_path / name)
+    r = run(CODE / "find_holes.py", tmp_path / name, *args, cwd=tmp_path)
+    assert r.returncode == code and say in r.stdout + r.stderr and "Traceback" not in r.stderr, r.stdout + r.stderr[-300:]
 
 
 # ---------- renders (patch 02) ----------
