@@ -2,7 +2,7 @@
   python -m pytest -q tests/test_matrix.py -rx
 The render rows need Blender: the bpy wheel (Python 3.13) or the blender app on the path. Without either they are skipped.
 xfail rows are known gaps: a wrong part that check_stl.py passes. They are strict, so closing a gap turns the row red until you update it."""
-import contextlib, io, json, os, pathlib, re, shutil, subprocess, sys, tracemalloc, zipfile
+import contextlib, functools, io, json, os, pathlib, re, shutil, subprocess, sys, tracemalloc, zipfile
 import cadquery as cq
 import matplotlib
 import numpy as np
@@ -350,12 +350,12 @@ WAISTS = {
 def block(x, y, z, at=(0, 0, 0)): return plate((x, y, z), hole=False).translate(at)
 def rod(d, h, z=0): return cq.Workplane("XY").circle(d / 2).extrude(h).translate((0, 0, z))
 def sheet(thick=0.2, wide=10): return far(3).union(block(11, wide, thick, (6.5, 0, 5)))
-def turned(part, tmp):
-    m = trimesh.load(save(part, tmp / "flat.stl")); m.apply_transform(trimesh.transformations.random_rotation_matrix(np.random.default_rng(3).random(3)))
+def turned(part, tmp, way=3):
+    m = trimesh.load(save(part, tmp / "flat.stl")); m.apply_transform(trimesh.transformations.random_rotation_matrix(np.random.default_rng(way).random(3)))
     return on_bed(m)
 
 # ---------- thin sheets (patch 12) ----------
-SHEETS = {  # a sheet is all that joins two blocks: SKIP without a --min-wall, FAIL with one, PASS when --min-wall allows it
+SHEETS = {  # a sheet is all that joins two blocks: FAIL until --hinge names it or --min-wall allows it
     "lying flat, 0.2 mm": sheet,
     "lying flat, 0.39 mm": lambda: sheet(0.39),
     "standing up, 0.3 mm": lambda: far(3).union(block(11, 0.3, 10, (6.5, 0, 0))),
@@ -367,12 +367,18 @@ SHEETS = {  # a sheet is all that joins two blocks: SKIP without a --min-wall, F
     "two 0.3 mm snap-off tabs": lambda: far(1).union(block(3, 1, 0.3, (5.5, -3, 0))).union(block(3, 1, 0.3, (5.5, 3, 0))),
 }
 
+def suggested(out):
+    """The --hinge option a FAIL line suggests, ready to use."""
+    return re.search(r"add (--hinge [\d.]+(?: \d+)?)", out)[1].split()
+
 @pytest.mark.parametrize("name", [*SHEETS, "turned any way up"])
 def test_p12_sheet(tmp_path, name):
     path = save(SHEETS[name]() if name in SHEETS else turned(sheet(), tmp_path), tmp_path / "part.stl")
-    code, out = gate(path); assert code == 0 and "SKIP thinnest spot" in out and "a sheet at" in out, out
+    code, out = gate(path); assert code == 1 and "FAIL thinnest spot" in out and "a sheet at" in out, out
     code, out = gate(path, "--min-wall", 0.4); assert code == 1 and "FAIL thinnest spot" in out, out
-    code, out = gate(path, "--min-wall", re.search(r"Add --min-wall ([\d.]+)\.", gate(path)[1])[1]); assert code == 0 and "PASS thinnest spot" in out, out
+    hinge = suggested(out)
+    code, out = gate(path, "--min-wall", 0.4, *hinge); assert code == 0 and "PASS hinge" in out and "PASS thinnest spot" in out, out
+    code, out = gate(path, "--min-wall", hinge[1]); assert code == 0 and "PASS thinnest spot" in out, out
 
 NOT_SHEETS = {  # thin, but nothing hangs from it, or something thicker holds the part together. Must pass even with --min-wall 0.4
     "0.4 mm sheet": lambda: sheet(0.4),
@@ -384,6 +390,13 @@ NOT_SHEETS = {  # thin, but nothing hangs from it, or something thicker holds th
     "0.3 mm rib between posts on a base": lambda: block(40, 10, 3).union(block(5, 5, 15, (-10, 0, 0))).union(block(5, 5, 15, (10, 0, 0))).union(block(18, 0.3, 10, (0, 0, 3))),
     "raised text": lambda: THIN_BUT_FINE["raised text"][0](),
     "engraved text": lambda: plate(hole=False).faces(">Z").workplane().text("Abg&8", 10, -0.6, fontPath=FONT),
+    "six 0.35 mm flanges round a thick shaft": lambda: functools.reduce(lambda part, i: part.union(rod(34, 0.35, 3 + 4 * i)), range(6), rod(20, 30)),
+    "0.3 mm disc in a wheel with one thick spoke": lambda: wheel(0.3).union(block(16, 2, 4, (11, 0, 0))),
+    "0.3 mm tube with one thick rib": lambda: spool(0.3).union(block(2, 2, 17, (4.5, 0, 0))),
+    "pipe with a 0.4 mm wall": lambda: rod(50, 20).cut(rod(49.2, 20)),
+    "0.4 mm tube between two rings": lambda: spool(0.4),
+    "0.4 mm disc between a hub and a rim": lambda: wheel(0.4),
+    "0.3 mm bridge over a counterbore": lambda: block(20, 20, 8).cut(rod(10, 3)).cut(rod(5, 8)).union(rod(10.5, 0.3, 3)),
 }
 
 @pytest.mark.parametrize("name", NOT_SHEETS)
@@ -391,10 +404,121 @@ def test_p12_no_false_alarm(tmp_path, name):
     code, out = gate(save(NOT_SHEETS[name](), tmp_path / "part.stl", 0.1), "--min-wall", 0.4)
     assert code == 0 and "PASS thinnest spot" in out, out
 
-GAPS = {  # joints the sheet check cannot see: no sharp inside corner, no single flat cut that parts them, or a bore that keeps the inside surface in one piece
-    "sheet that blends into the blocks": (lambda: cq.Workplane("XZ").lineTo(10, 0).threePointArc((5.1, 5), (10, 10)).lineTo(0, 10).threePointArc((4.9, 5), (0, 0)).close().extrude(10), ["--min-wall", 0.4]),
-    "0.3 mm disc between a hub and a rim": (lambda: rod(10, 8).union(cq.Workplane("XY").circle(20).circle(17).extrude(8)).union(rod(36, 0.3, 3)), ["--min-wall", 0.4]),
-    "0.3 mm tube between two bored rings": (lambda: rod(12, 5).union(rod(12, 5, 12)).union(rod(8, 17)).cut(rod(7.4, 20)), ["--min-wall", 0.4]),
+# ---------- thin joints of any shape, and hinges that are meant (patch 14) ----------
+def wheel(thick, z=3): return rod(10, 8).union(cq.Workplane("XY").circle(20).circle(17).extrude(8)).union(rod(36, thick, z))
+def spool(wall): return rod(12, 5).union(rod(12, 5, 12)).union(rod(8, 17)).cut(rod(8 - 2 * wall, 20))
+def spool_with_sides(n, wall, r=6):
+    prism = lambda r, h, z=0: cq.Workplane("XY").workplane(offset=z).polygon(n, 2 * r).extrude(h)
+    return prism(r + 2, 4).union(prism(r + 2, 4, 14)).union(prism(r, 18)).cut(prism(r - wall / np.cos(np.pi / n), 18))
+def leaves(thick, gap=2): return block(20, 20, 3, (-10 - gap / 2, 0, 0)).union(block(20, 20, 3, (10 + gap / 2, 0, 0))).union(block(gap + 2, 20, thick))
+def prism(points, y=20): return cq.Workplane("XZ").polyline(points).close().extrude(y)
+def v_groove(left, half): return block(40, 20, 3).cut(prism([(-half, 3), (half, 3), (0, left)], 60).translate((0, 30, 0)))
+def flexure(): return functools.reduce(lambda b, at: b.union(block(0.3, 6, 8, (*at, 0))), [(-10, -12.5), (-10, 12.5), (10, -12.5), (10, 12.5)], block(60, 40, 8).cut(block(50, 30, 8)).union(block(30, 20, 8)))
+def blended(waist): return cq.Workplane("XZ").lineTo(10, 0).threePointArc((5 + waist / 2, 5), (10, 10)).lineTo(0, 10).threePointArc((5 - waist / 2, 5), (0, 0)).close().extrude(10)
+def scattered(part, tmp):
+    """The same shape with extra corners in random places, so the edges run every way."""
+    m, rng = trimesh.load(save(part, tmp / "neat.stl", 0.2)), np.random.default_rng(5)
+    for _ in range(3):
+        k = (rng.random(len(m.faces)) < 0.5) & (m.area_faces > 0.05)
+        (a, b, c), new = m.faces[k].T, len(m.vertices) + np.arange(k.sum())
+        inner = (m.triangles[k] * rng.dirichlet((3, 3, 3), k.sum())[:, :, None]).sum(axis=1)
+        m = trimesh.Trimesh(np.vstack([m.vertices, inner]), np.vstack([m.faces[~k], *(np.column_stack(t) for t in ((a, b, new), (b, c, new), (c, a, new)))]), process=False)
+    return m
+
+JOINTS = {  # name: (part, what the FAIL line has to suggest). The first three used to pass
+    "sheet that blends into the blocks": (lambda tmp: blended(0.2), "0.20"),
+    "0.3 mm disc between a hub and a rim": (lambda tmp: wheel(0.3), "0.30"),
+    "0.3 mm tube between two bored rings": (lambda tmp: spool(0.3), "0.30"),
+    "disc flush with the bottom": (lambda tmp: wheel(0.3, 0), "0.30"),
+    "disc with holes in it": (lambda tmp: wheel(0.3).cut(cq.Workplane("XY").polarArray(11, 0, 360, 6).circle(2).extrude(20)), "0.30"),
+    "disc, turned any way up": (lambda tmp: turned(wheel(0.3), tmp), "0.30"),
+    "disc, triangles every way": (lambda tmp: scattered(wheel(0.3), tmp), "0.30"),
+    "blended, turned any way up": (lambda tmp: turned(blended(0.2), tmp), "0.20"),
+    "blended, triangles every way": (lambda tmp: scattered(blended(0.2), tmp), "0.20"),
+    "square tube": (lambda tmp: spool_with_sides(4, 0.3), "0.30"),
+    "hexagonal tube": (lambda tmp: spool_with_sides(6, 0.3), "0.30"),
+    "living hinge flush with the bottom, 0.2 mm": (lambda tmp: leaves(0.2), "0.20"),
+    "living hinge flush with the bottom, 0.25 mm": (lambda tmp: leaves(0.25), "0.25"),
+    "V groove": (lambda tmp: v_groove(0.3, 3), "0.30"),
+    "steep V groove": (lambda tmp: v_groove(0.3, 1.5), "0.30"),
+    "stage on four flexure blades": (lambda tmp: flexure(), "0.30 4"),
+    "three blocks in a row, two hinges": (lambda tmp: leaves(0.3).union(leaves(0.3).translate((22, 0, 0))), "0.30 2"),
+}
+
+@pytest.mark.parametrize("name", JOINTS)
+def test_p14_thin_joint(tmp_path, name):
+    part, hinge = JOINTS[name]
+    path = save(part(tmp_path), tmp_path / "part.stl", 0.1)
+    code, out = gate(path); assert code == 1 and "FAIL thinnest spot" in out and f"--hinge {hinge}\n" in out, out
+    code, out = gate(path, "--min-wall", 0.4, "--hinge", *hinge.split()); assert code == 0 and "PASS hinge" in out and "PASS thinnest spot" in out, out
+
+def test_p14_tip_above_a_slanted_disc_is_not_a_neck(tmp_path):
+    code, out = gate(save(turned(wheel(2), tmp_path, 2), tmp_path / "part.stl"))        # the lowest point of the hub hangs in the air over the disc
+    assert code == 0, out
+
+def two_kinds(): return leaves(0.3).union(leaves(0.2).translate((22, 0, 0)))
+def tabs(): return SHEETS["two 0.3 mm snap-off tabs"]()
+HINGES = {  # (part, options, exit code, what the output has to say)
+    "limit stays on for the rest of the part": (lambda: leaves(0.3).cut(rod(4, 9).translate((12, 7.8, 0))), ["--min-wall", 0.4, "--hinge", 0.3], 1, ["PASS hinge 0.3", "FAIL thinnest spot", "the hole at"]),
+    "a second sheet nobody named": (two_kinds, ["--hinge", 0.3], 1, ["PASS hinge 0.3", "FAIL thinnest spot", "add --hinge 0.20"]),
+    "both sheets named": (two_kinds, ["--hinge", 0.3, "--hinge", 0.2], 0, ["PASS hinge 0.3", "PASS hinge 0.2", "PASS thinnest spot"]),
+    "wrong thickness": (lambda: leaves(0.2), ["--hinge", 0.3], 1, ["FAIL hinge 0.3", "0 found", "FAIL thinnest spot"]),
+    "fewer than the brief says": (lambda: leaves(0.3), ["--hinge", 0.3, 2], 1, ["FAIL hinge 0.3", "1 found"]),
+    "more than the brief says": (tabs, ["--hinge", 0.3], 1, ["FAIL hinge 0.3", "2 found"]),
+    "named twice for two": (tabs, ["--hinge", 0.3, "--hinge", 0.3], 0, ["PASS hinge 0.3", "2 found"]),
+    "no hinge in the part": (lambda: plate(), ["--hinge", 0.3], 1, ["FAIL hinge 0.3", "0 found", "PASS thinnest spot"]),
+    "two tabs, one thinner": (lambda: far(1).union(block(3, 1, 0.3, (5.5, -3, 0))).union(block(3, 1, 0.2, (5.5, 3, 0))), ["--hinge", 0.3], 1, ["PASS hinge 0.3", "add --hinge 0.20"]),
+    "two hinges on a narrow block": (lambda: leaves(0.3, 3).union(block(1, 20, 3)), ["--hinge", 0.3, 2], 0, ["PASS hinge 0.3", "2 found"]),
+    "hinge thicker than the limit": (lambda: leaves(0.5), ["--hinge", 0.5], 0, ["PASS hinge 0.5", "PASS thinnest spot"]),
+    "limit off, hinge still counted": (lambda: leaves(0.3), ["--min-wall", 0, "--hinge", 0.3, 2], 1, ["FAIL hinge 0.3", "1 found"]),
+    "a wire is not a hinge": (lambda: WAISTS["neck: blocks joined by a 0.2 mm wire"][0](), ["--hinge", 0.2], 1, ["FAIL hinge 0.2", "FAIL thinnest spot"]),
+    "a fin is not a hinge": (lambda: NOT_SHEETS["0.3 mm fin on a slab"](), ["--hinge", 0.3], 1, ["FAIL hinge 0.3", "PASS thinnest spot"]),
+    "open mesh": (wall, ["--hinge", 0.3], 1, ["FAIL hinge 0.3", "not a closed solid"]),
+}
+
+@pytest.mark.parametrize("name", HINGES)
+def test_p14_hinge_option(tmp_path, name):
+    part, args, want, say = HINGES[name]
+    code, out = gate(save(part(), tmp_path / "part.stl"), *args)
+    assert code == want and all(text in out for text in say), f"exit {code}\n{out}"
+
+@pytest.mark.parametrize("spec", [["0"], ["-0.3"], ["0.3", "0"], ["0.3", "1.5"], ["0.3", "2", "1"], ["nan"]], ids=" ".join)
+def test_p14_bad_hinge_option_is_refused(tmp_path, spec):
+    assert gate(save(plate(), tmp_path / "part.stl"), "--hinge", *spec)[0] == 2
+
+def link(i, d=3.2):
+    return cq.Workplane("XZ").center(8, 0).circle(d / 2).revolve(360, (-8, 0, 0), (-8, 1, 0)).rotate((0, 0, 0), (1, 0, 0), 45 if i % 2 else -45).translate((i * 12.5, 0, 0))
+def knuckle_hinge(gap=0.35):
+    across = lambda d, long: rod(d, long).rotate((0, 0, 0), (0, 1, 0), 90).translate((-long / 2, 0, 5))
+    pin = block(9, 10, 10, (-10.5, 0, 0)).union(block(9, 10, 10, (10.5, 0, 0))).union(block(30, 20, 3, (0, -14.9, 0))).union(across(4, 30))
+    return pin.add(block(12 - 2 * gap, 10, 10).union(block(12 - 2 * gap, 20, 3, (0, 14, 0))).cut(across(4 + 2 * gap, 40)))
+def ball_and_socket(gap=0.35):
+    ball = lambda r: cq.Workplane("XY").sphere(r).translate((0, 0, 8))
+    return ball(6).union(rod(5, 10, 12)).add(rod(18, 12).cut(ball(6 + gap)))
+def flexi(n=4):
+    """Flat segments, each with a round knob in the socket of the next."""
+    one = block(10, 14, 8).union(block(5, 4, 8, (6.5, 0, 0))).union(rod(6, 8).translate((10, 0, 0)))
+    rest = one.cut(rod(7, 20).translate((-4, 0, 0))).cut(block(6, 5, 20, (-7, 0, 0)))
+    return functools.reduce(lambda a, i: a.add(rest.translate((14 * i, 0, 0))), range(1, n), one)
+
+PRINT_IN_PLACE = {  # sound parts that move, printed in one go: (part, bodies). They need no option but --bodies
+    "chain of three links": (lambda tmp: on_bed(trimesh.load(save(link(0).add(link(1)).add(link(2)), tmp / "chain.stl", 0.1))), 3),
+    "hinge with a trapped pin": (lambda tmp: knuckle_hinge(), 2),
+    "ball in a socket": (lambda tmp: ball_and_socket(), 2),
+    "ring that cannot leave its post": (lambda tmp: rod(8, 20).union(rod(14, 2)).union(rod(14, 2, 18)).add(rod(16, 4, 7).cut(rod(9, 40))), 2),
+    "roller bearing": (lambda tmp: cq.Workplane("XY").circle(11).circle(9).extrude(7).add(cq.Workplane("XY").circle(6).circle(4).extrude(7)).add(cq.Workplane("XY").polarArray(7.5, 0, 360, 8).circle(1.15).extrude(7)), 10),
+    "bending strip of four segments": (lambda tmp: flexi(), 4),
+}
+
+@pytest.mark.parametrize("name", PRINT_IN_PLACE)
+def test_p14_print_in_place_part_passes(tmp_path, name):
+    part, bodies = PRINT_IN_PLACE[name]
+    code, out = gate(save(part(tmp_path), tmp_path / "part.stl", 0.1), "--bodies", bodies, "--min-wall", 0.4)
+    assert code == 0 and "PASS thinnest spot" in out, f"exit {code}\n{out}"
+
+GAPS = {  # joints the check still misses
+    "two V grooves that do not line up": (lambda: prism([(8.7, 5.6), (0.7, 5.6), (0.7, 2.9), (0.2, 1.6), (-0.7, 2.9), (-0.7, 5.6), (-8.7, 5.6), (-8.7, 0), (-0.7, 0), (0, 1.35), (0.7, 0), (8.7, 0)]), []),
+    "24-sided tube, 0.35 mm": (lambda: spool_with_sides(24, 0.35), []),      # so close to the limit it looks like a 0.4 mm round tube saved with few triangles
 }
 
 # ---------- smooth necks and wires (patch 10) ----------
@@ -492,7 +616,7 @@ THIN_BUT_FINE = {
     "ring with a round section": (lambda: ring(20, 5), []),
     "cup with a rounded rim": (lambda: cup().faces(">Z").edges().fillet(0.9), []),
     "raised text": (lambda: plate(hole=False).faces(">Z").workplane().text("Abg&8", 10, 0.6, combine=True, fontPath=FONT), ["--size", 40, 20, 8.6]),      # --size proves the text is there
-    "0.3 mm living hinge": (lambda: plate((20, 20, 3), hole=False).translate((-10.5, 0, 0)).union(plate((20, 20, 3), hole=False).translate((10.5, 0, 0))).union(plate((2, 20, 0.3), hole=False)), []),
+    "0.3 mm living hinge": (lambda: plate((20, 20, 3), hole=False).translate((-10.5, 0, 0)).union(plate((20, 20, 3), hole=False).translate((10.5, 0, 0))).union(plate((2, 20, 0.3), hole=False)), ["--hinge", 0.3]),
     "loose pin 0.3 mm from its hole": (lambda: plate().union(cq.Workplane("XY").circle(2.7).extrude(8)), ["--bodies", 2]),
 }
 
