@@ -270,26 +270,35 @@ def boxes(m):
     return m.boxes
 
 
-def first_hit(m, start, look, skip, limit):
-    """How far each line of sight goes inside the part before it meets a triangle, and which one. Infinite when nothing is within the limit."""
-    far, face, corners = np.full(len(start), np.inf), np.zeros(len(start), int), np.asarray(m.triangles)
-    near = boxes(m)
-    if not len(start) or not limit > 0:
-        return far, face
-    bits = int(np.ceil(limit / max(2, (near.high.max(axis=0) - near.low.min(axis=0)).max() / 50)))      # a long look in short bits: its box would hold half the part
-    line, step = np.repeat(np.arange(len(start)), bits), limit / bits
-    a = start[line] + look[line] * (np.tile(np.arange(bits), len(start)) * step)[:, None]
-    b = a + look[line] * step
+def meets(m, start, go):
+    """Where straight lines from start to start + go meet the triangles of a mesh. Yields (line, triangle, how far along the line from 0 to 1), some at a time."""
+    near, corners = boxes(m), np.asarray(m.triangles)
+    if not len(start) or not len(corners):
+        return
+    bit = max(2, (near.high.max(axis=0) - near.low.min(axis=0)).max() / 50)      # test a long line in short bits: the box round it would hold half the part
+    bits = np.maximum(np.ceil(np.linalg.norm(go, axis=1) / bit), 1).astype(int)
+    line = np.repeat(np.arange(len(start)), bits)
+    k = np.arange(len(line)) - np.repeat(np.cumsum(bits) - bits, bits)
+    a, b = (start[line] + go[line] * ((k + end) / bits[line])[:, None] for end in (0, 1))
+    size = np.linalg.norm(go, axis=1)
     for i, tri in near.pairs(np.minimum(a, b) - 1e-6, np.maximum(a, b) + 1e-6):
-        ray = line[i]
+        i = line[i]
         v0, v1, v2 = corners[tri].transpose(1, 0, 2)
-        d, e, f, s = look[ray], v1 - v0, v2 - v0, start[ray] - v0
-        p, q = np.cross(d, f), np.cross(s, e)                               # where each line of sight meets each triangle (Moller-Trumbore)
+        d, e, f, s = go[i], v1 - v0, v2 - v0, start[i] - v0                 # Moller-Trumbore
+        p, q = np.cross(d, f), np.cross(s, e)
         with np.errstate(divide="ignore", invalid="ignore"):
             det = (p * e).sum(axis=1)
             u, v, t = (s * p).sum(axis=1) / det, (q * d).sum(axis=1) / det, (q * f).sum(axis=1) / det
-            hit = (np.abs(det) > 1e-9) & (u > -1e-6) & (v > -1e-6) & (u + v < 1 + 1e-6) & (t > 1e-4) & (t < limit - 1e-3)
-        hit &= (tri != skip[ray, 0]) & (tri != skip[ray, 1]) & (t < far[ray])
+            hit = (np.abs(det) > 1e-9 * size[i]) & (u > -1e-6) & (v > -1e-6) & (u + v < 1 + 1e-6) & (t > -1e-9) & (t < 1 + 1e-9)
+        yield i[hit], tri[hit], t[hit]
+
+
+def first_hit(m, start, look, skip, limit):
+    """How far each line of sight goes inside the part before it meets a triangle, and which one. Infinite when nothing is within the limit."""
+    far, face = np.full(len(start), np.inf), np.zeros(len(start), int)
+    for ray, tri, t in meets(m, start, look * limit):
+        t = t * limit
+        hit = (t > 1e-4) & (t < limit - 1e-3) & (tri != skip[ray, 0]) & (tri != skip[ray, 1]) & (t < far[ray])
         ray, tri, t = ray[hit], tri[hit], t[hit]
         last = np.argsort(-t, kind="stable")                                # farthest first, so the nearest is written last
         far[ray[last]], face[ray[last]] = t[last], tri[last]
@@ -310,49 +319,123 @@ def thinnest_neck(m, limit, joined):
     return [(float(far[i]), "a corner", start[i]) for i in seen]
 
 
-def facet_step(m):
-    """How far each flat triangle can sit inside the round outside it stands for, mm. A 0.4 mm wall round a cylinder measures a little less in an STL."""
-    edge = np.linalg.norm(np.diff(m.vertices[m.face_adjacency_edges], axis=1)[:, 0], axis=1)
-    bend = np.where(m.face_adjacency_convex & (m.face_adjacency_angles < 0.55), m.face_adjacency_angles, 0)
-    step = np.zeros(len(m.faces))
-    size = m.area_faces[m.face_adjacency].mean(axis=1) * 2 / np.maximum(edge, 1e-9) * bend / 8
-    np.maximum.at(step, m.face_adjacency.ravel(), np.repeat(size, 2))
-    return np.minimum(step, 0.05)
+class Round:
+    """The round shape a mesh stands for. A curve in an STL is a row of flat triangles with only their corners on it. So a 0.4 mm wall round a cylinder can
+    measure less, and a 0.35 mm one a little more. This says how far the curve is outside a triangle at any point (less than 0 on the inside of a bend)."""
+    def __init__(self, m):
+        pair, ends, bend = np.asarray(m.face_adjacency), np.asarray(m.face_adjacency_edges), np.asarray(m.face_adjacency_angles)
+        gentle = bend < 0.55                                                # a bigger bend is a corner that is meant
+        pair, ends, bend = pair[gentle], ends[gentle], bend[gentle]
+        faces, self.corners = np.asarray(m.faces), np.asarray(m.triangles)
+        same = np.vstack([np.column_stack([t * 3 + (faces[t] == end[:, None]).argmax(axis=1) for t in pair.T]) for end in ends.T])
+        patch = groups(same, faces.size)[1]                                 # the corners that meet at one point without a sharp edge in between
+        share = np.repeat(np.asarray(m.face_normals), 3, axis=0) * np.asarray(m.face_angles).reshape(-1, 1)
+        self.normal = unit(np.column_stack([np.bincount(patch, x) for x in share.T]))[patch].reshape(-1, 3, 3)
+        flat = groups(pair[bend < 1e-3], len(faces))[1]                     # triangles that lie in one plane make one strip of the curve
+        area = np.bincount(flat, np.asarray(m.area_faces))
+        side, which = pairs_of(*flat[pair].T)
+        long = np.bincount(which, np.linalg.norm(np.diff(np.asarray(m.vertices)[ends], axis=1)[:, 0], axis=1))
+        most = np.zeros(len(area))                                          # the curve is this far out at most: a big flat face next to a rounded edge is not round
+        np.maximum.at(most, side[which].ravel(), np.repeat(2 * area[side].min(axis=1)[which] / np.maximum(long, 1e-9)[which] * bend / 8, 2))
+        self.most = np.minimum(most, 0.05)[flat]                            # a coarser step than this is more likely a shape that is meant to have flat sides
+
+    def outside(self, face, point):
+        to = self.corners[face] - point[:, None]
+        a, b, c = (np.linalg.norm(np.cross(to[:, i], to[:, (i + 1) % 3]), axis=1) for i in (1, 2, 0))
+        share = np.column_stack([a, b, c]) / np.maximum(a + b + c, 1e-12)[:, None]
+        return np.clip((share * (to * self.normal[face]).sum(axis=2)).sum(axis=1) / 2, -self.most[face], self.most[face])
 
 
-def sight(m, start, look, face, limit, step):
-    """How thick the part is from each start to the far side, or infinite when it is not thinner than the limit. Face is the triangle each start is on."""
-    far, back = first_hit(m, start, look, np.column_stack([face, face]), np.max(limit, initial=0))
-    ok = np.isfinite(far) & ((np.asarray(m.face_normals)[back] * look).sum(axis=1) > 0.1)
-    return np.where(ok & (far + step[face] + step[back] < limit - 1e-3), far, np.inf)
+def sight(m, start, look, face, limit, curve):
+    """How thick the part is from each start to the far side: (as the mesh is, as the round shape is). Infinite when that is well over the limit.
+    Face is the triangle each start is on."""
+    far, back = first_hit(m, start, look, np.column_stack([face, face]), limit + 0.1)
+    hit = np.flatnonzero(np.isfinite(far))
+    hit = hit[(np.asarray(m.face_normals)[back[hit]] * look[hit]).sum(axis=1) > 0.1]
+    flat, real = np.full((2, len(start)), np.inf)
+    flat[hit] = far[hit]
+    real[hit] = far[hit] + curve.outside(face[hit], start[hit]) + curve.outside(back[hit], start[hit] + look[hit] * far[hit, None])
+    return flat, real
 
 
-def thin_starts(m, limit, step):
-    """Lines on the surface where thin material starts, as (one end, other end, the way through, the triangle). A sheet starts at an inside corner.
-    A blended sheet has no corner, so follow the line where it gets thinner than the limit. Also returns the thin corners of the bends: (corner, thickness)."""
+def in_short(a, b, limit):
+    """Cut lines into pieces no longer than the limit. Returns (which line, number of the piece on it, the middle of the piece, half its length)."""
+    size = np.linalg.norm(b - a, axis=1)
+    count = np.where(size > 1e-6, np.ceil(size / limit), 0).astype(int)
+    line = np.repeat(np.arange(len(a)), count)
+    piece = np.arange(len(line)) - np.repeat(np.cumsum(count) - count, count)
+    half = size[line] / count[line] / 2
+    return line, piece, a[line] + unit(b - a)[line] * ((2 * piece + 1) * half)[:, None], half
+
+
+def ways_out(m, start, along, faces, limit):
+    """The shortest way through the part from each point on an inside corner, square to the corner: straight down through a sheet, or across to the bottom of a
+    groove on the far side that does not line up. For each of the two faces that meet at the corner, one way that goes into it: (direction, all 0 if there
+    is none; a point just past the edge it may end at)."""
+    normal, corners = np.asarray(m.face_normals), np.asarray(m.triangles)
+    least, way, aim = np.full((2, len(start)), np.inf), np.zeros((2, len(start), 3)), np.zeros((2, len(start), 3))
+    inner = ~m.face_adjacency_convex & (m.face_adjacency_angles > 1e-3)
+    pair, ends, f = np.asarray(m.face_adjacency)[inner], np.asarray(m.face_adjacency_edges)[inner], np.asarray(m.faces)
+    groove = np.zeros(f.shape, bool)                                        # is the edge across from each corner of each triangle the bottom of a groove?
+    for t in pair.T:
+        groove[t, ((f[t] != ends[:, :1]) & (f[t] != ends[:, 1:])).argmax(axis=1)] = True
+    for i, tri in boxes(m).pairs(start - limit, start + limit):
+        to = corners[tri] - start[i, None]                                  # where does each triangle cross the plane square to the corner?
+        off = (to * along[i, None]).sum(axis=2)
+        up = off > 0
+        cross = up.any(axis=1) & ~up.all(axis=1)
+        i, tri, to, off, up = i[cross], tri[cross], to[cross], off[cross], up[cross]
+        k = np.arange(len(i))
+        lone = np.where(up.sum(axis=1) == 1, up.argmax(axis=1), (~up).argmax(axis=1))      # the corner on its own side of the plane
+        a, b = (to[k, lone] + (to[k, o] - to[k, lone]) * (off[k, lone] / (off[k, lone] - off[k, o]))[:, None] for o in ((lone + 1) % 3, (lone + 2) % 3))
+        d = b - a
+        long = np.maximum(np.linalg.norm(d, axis=1), 1e-12)
+        share = np.clip(-(a * d).sum(axis=1) / long**2, 0, 1)
+        past = np.clip(share, *np.minimum(0.005 / long, 0.5) * [[1], [-1]] + [[0], [1]])
+        go = a + d * share[:, None]
+        size = np.maximum(np.linalg.norm(go, axis=1), 1e-9)
+        out = (normal[tri] * go).sum(axis=1) / size
+        # the shortest way ends square to the surface or at the bottom of a groove. Elsewhere the next triangle is closer
+        ends_well = (out > 0.999) | (share > 0) & (share < 1) | (share == 0) & groove[tri, (lone + 2) % 3] | (share == 1) & groove[tri, (lone + 1) % 3]
+        for side in (0, 1):
+            k = np.flatnonzero(ends_well & (size < limit) & (out > 0.1) & ((normal[faces[i, side]] * go).sum(axis=1) < -0.05 * size))
+            rank = size[k] - 1e-4 * out[k]                                  # at the edge between two triangles, take the one it goes through most squarely
+            last = np.argsort(-rank, kind="stable")
+            last = last[rank[last] < least[side, i[k[last]]]]
+            k, n = k[last], i[k[last]]
+            least[side, n], way[side, n], aim[side, n] = rank[last], go[k] / size[k, None], start[n] + a[k] + d[k] * past[k, None]
+    return way, aim
+
+
+def thin_starts(m, limit, curve):
+    """Short lines on the surface where thin material starts: (which edge of the mesh, number of the piece on it, its middle, half its length, the way it runs,
+    the way through the part, the triangle, slack). A sheet starts at an inside corner. A blended sheet has no corner, so follow the line where it gets thinner
+    than the limit. Also returns the thin corners of the bends: (corner, thickness)."""
     v, f, normal = np.asarray(m.vertices), np.asarray(m.faces), np.asarray(m.face_normals)
     pair, ends, bend = np.asarray(m.face_adjacency), np.asarray(m.face_adjacency_edges), np.asarray(m.face_adjacency_angles)
     sharp, smooth = (~m.face_adjacency_convex & (bend > low) & (bend <= high) for low, high in ((0.5, 9), (1e-3, 0.5)))
     a, b = v[ends[sharp]].transpose(1, 0, 2)
-    into = -unit(normal[pair[sharp]].sum(axis=1))
-    far, back = first_hit(m, (a + b) / 2, into, pair[sharp], 2 * limit)
-    behind = np.flatnonzero(np.isfinite(far))
-    ways = into, normal[back]                                               # straight into the corner, or square to what is behind it: a V groove is thin only there
-    lines, best = [], []
-    for side in (0, 1):
-        face = pair[sharp, side]
-        off = np.cross(normal[face], unit(b - a))
-        off *= 0.005 * np.sign(((v[f[face]].mean(axis=1) - a) * off).sum(axis=1))[:, None]      # a hair away from the corner, on this face
-        looks = np.stack([-normal[face], *ways])
-        far = np.full((3, len(face)), np.inf)
-        for way, k in enumerate((np.arange(len(face)), behind, behind)):
-            far[way, k] = sight(m, (a[k] + b[k]) / 2 + off[k], looks[way, k], face[k], limit, step)
-        first = (far <= far.min(axis=0) + 1e-3).argmax(axis=0)
-        best.append(far.min(axis=0))
-        lines.append((a + off, b + off, looks[first, np.arange(len(face))], face))
-    for i, line in enumerate(lines):                                        # one cut for each corner, on its thinner side. Both sides if they are the same
-        keep = np.isfinite(best[i]) & (best[i] <= best[1 - i] + 1e-3)
-        lines[i] = tuple(x[keep] for x in line)
+    line, piece, middle, half = in_short(a, b, limit)
+    along, faces = unit(b - a)[line], pair[sharp][line]
+    sides, both = [], []
+    for face, look, aim in zip(faces.T, *ways_out(m, middle, along, faces, limit + 0.1)):
+        off = np.cross(normal[face], along)
+        off *= 0.005 * np.sign(((v[f[face]].mean(axis=1) - middle) * off).sum(axis=1))[:, None]      # a hair away from the corner, on this face
+        thick, some = np.full(len(look), np.inf), look.any(axis=1)
+        for again in (False, True):                                         # from one pointed groove to another, a line beside the first point can miss the second
+            go = np.flatnonzero(some & np.isinf(thick))
+            look[go] = unit(aim[go] - middle[go] - off[go]) if again else look[go]
+            real = sight(m, middle[go] + off[go], look[go], face[go], limit, curve)[1]
+            thick[go] = np.where(real < limit - 1e-3, real, np.inf)
+        sides.append([line, piece, middle + off, half, along, look, face])
+        both.append(thick)
+    twice = (both[0] < both[1] + 1e-3) & (both[1] < both[0] + 1e-3) & ((sides[0][5] * sides[1][5]).sum(axis=1) < 0.9)      # one cut for each corner, on its thinner side
+    first = both[0] <= both[1] + 1e-3
+    lines = []
+    for i, keep in enumerate((first, ~first | twice)):                      # both sides, if the two ways are different and as thin as each other
+        sides[i][0] = line + i * sharp.sum()
+        sides[i][5] = np.where((keep & np.isfinite(both[i]))[:, None], sides[i][5], 0)
+        lines.append(sides[i])
     near, known, thin, through, far_side = np.zeros(len(f), bool), np.zeros(len(v), bool), np.zeros(len(v), bool), np.zeros_like(v), np.zeros(len(v))
     near[pair[smooth]] = True
     gentle = pair[bend <= 0.5]
@@ -367,17 +450,22 @@ def thin_starts(m, limit, step):
         look, inward = unit(look), middle / np.bincount(corner, minlength=len(v))[at, None] - v[at]
         inward -= (inward * look).sum(axis=1)[:, None] * look               # along the surface: on a waist, straight to the middle of the triangles goes outside the part
         inward *= np.minimum(1, 0.01 / np.maximum(np.linalg.norm(inward, axis=1), 1e-9))[:, None]
-        far, back = first_hit(m, v[at] + inward + 0.005 * look, look, np.full((len(at), 2), -1), limit)      # from just inside the part
-        ok = np.isfinite(far) & ((normal[back] * look).sum(axis=1) > 0.1) & (far + 0.005 + step[back] < limit - 1e-3)
-        known[at], thin[at], through[at], far_side[at] = True, ok, look, far + 0.005
+        begin = v[at] + inward + 0.005 * look                               # just inside the part
+        far, back = first_hit(m, begin, look, np.full((len(at), 2), -1), limit + 0.1)
+        ok = np.isfinite(far) & ((normal[back] * look).sum(axis=1) > 0.1)
+        far[ok] += 0.005 + curve.outside(back[ok], begin[ok] + look[ok] * far[ok, None])
+        ok &= far < limit - 1e-3
+        known[at], thin[at], through[at], far_side[at] = True, ok, look, far
         near[gentle[(near[gentle] & thin[f[gentle]].any(axis=2)).any(axis=1)]] = True
     face = face[thin[f[face]].any(axis=1) & ~thin[f[face]].all(axis=1)]
     lone = np.where(thin[f[face]].sum(axis=1) == 1, thin[f[face]].argmax(axis=1), (~thin[f[face]]).argmax(axis=1))      # the corner that differs from the other two
     tip, *rest = (v[f[face, (lone + i) % 3]] for i in range(3))
     is_thin = thin[f[face, lone]][:, None]
     ends = [np.where(is_thin, tip, p) + unit(np.where(is_thin, p - tip, tip - p)) * np.minimum(0.005, np.linalg.norm(p - tip, axis=1)[:, None] / 2) for p in rest]
-    lines.append((*ends, unit((through[f[face]] * thin[f[face]][:, :, None]).sum(axis=1)), face))
-    slack = np.repeat([0, 0.02], [sum(len(line[0]) for line in lines[:2]), len(face)])      # just past a thin corner, the part may already be a hair over the limit
+    line, piece, middle, half = in_short(*ends, limit)
+    look = unit((through[f[face]] * thin[f[face]][:, :, None]).sum(axis=1))
+    lines.append([line + 2 * sharp.sum(), piece, middle, half, unit(ends[1] - ends[0])[line], look[line], face[line]])
+    slack = np.repeat([0, 0.02], [2 * len(lines[0][0]), len(line)])         # just past a thin corner, the part may already be a hair over the limit
     at = np.flatnonzero(thin)
     return [np.concatenate(x) for x in zip(*lines)] + [slack], (at, far_side[at])
 
@@ -394,69 +482,71 @@ def groups(pairs, n):
 class ThinCuts:
     """Short straight cuts through the part, side by side along every line where thin material starts. Each goes from the surface to the far side."""
     def __init__(self, m, limit):
-        self.limit, step = limit, facet_step(m)
-        (a, b, look, face, slack), self.bend = thin_starts(m, limit, step)
-        size = np.linalg.norm(b - a, axis=1)
-        i = np.flatnonzero(size > 1e-6)
-        i = i[np.isfinite(sight(m, (a[i] + b[i]) / 2, look[i], face[i], limit + slack[i], step))]      # most lines are thick, so look once before looking closely
-        count = np.ceil(size[i] / limit).astype(int)
-        part = np.arange(count.sum()) - np.repeat(np.cumsum(count) - count, count)
-        i, half = np.repeat(i, count), np.repeat(size[i] / count / 2, count)
-        start = a[i] + unit(b[i] - a[i]) * ((2 * part + 1) * half)[:, None]
-        thick = sight(m, start, look[i], face[i], limit + slack[i], step)
-        self.close_corners(np.column_stack([a[i], b[i]]).reshape(-1, 2, 3), np.repeat(np.arange(len(count)), count), part, 2 * half, thick)
-        i, start, self.half, self.thick = (x[np.isfinite(thick)] for x in (i, start, half, thick))
-        self.look, self.along = look[i], unit(b[i] - a[i])
+        self.limit, curve = limit, Round(m)
+        (line, piece, start, half, along, look, face, slack), self.bend = thin_starts(m, limit, curve)
+        thick, real = np.full((2, len(line)), np.inf)
+        go = np.flatnonzero(look.any(axis=1))
+        flat, true = sight(m, start[go], look[go], face[go], limit, curve)
+        go, flat, true = (x[np.where(slack[go] > 0, np.minimum(flat, true), true) < limit + slack[go] - 1e-3] for x in (go, flat, true))
+        thick[go], real[go] = flat, true
+        self.close_corners(line, piece, start, half, along, look, thick, real)
+        start, self.half, self.along, self.look, self.thick, self.real = (x[np.isfinite(thick)] for x in (start, half, along, look, thick, real))
         self.across = unit(np.cross(self.along, self.look))
-        self.start, self.middle = start, start + self.look * self.thick[:, None] / 2
-        if len(i):
-            side, deep = np.abs(self.along) * (self.half[:, None] + 0.02), np.abs(self.look) * (self.thick[:, None] / 2 + 0.03)
-            self.boxes = Boxes(self.middle - side - deep, self.middle + side + deep)
+        self.start = start
+        if len(start):
+            self.join()
 
-    def close_corners(self, ends, line, part, size, thick):
+    def join(self):
+        """Two cuts side by side can lean a little differently, and then there is a gap between their far ends. So where the ends of cuts meet, make them the same."""
+        side = self.along * self.half[:, None]
+        end, look, deep = np.stack([self.start - side, self.start + side], axis=1).reshape(-1, 3), np.repeat(self.look, 2, axis=0), np.repeat(self.thick, 2)
+        a, b = cKDTree(end).query_pairs(0.015, output_type="ndarray").T
+        close = np.linalg.norm(end[a] - end[b], axis=1) < np.minimum(self.half[a // 2], self.half[b // 2])      # on a fine wire the cuts are only 0.002 mm wide
+        same = close & ((look[a] * look[b]).sum(axis=1) > 0.7)
+        many, near = groups(np.column_stack([a, b])[same], len(end))
+        end, look = (np.column_stack([np.bincount(near, x) for x in y.T])[near] / np.bincount(near)[near, None] for y in (end, look))
+        most = np.zeros(many)
+        np.maximum.at(most, near, deep)
+        end, look, deep = end.reshape(-1, 2, 3), unit(look).reshape(-1, 2, 3), most[near].reshape(-1, 2, 1)
+        self.edge = np.concatenate([end, end + look * deep], axis=1)        # the four corners: two on the near side, two on the far side
+        self.middle = self.edge.mean(axis=1)
+        top, bottom, past = end - 0.03 * look, end + (deep + 0.03) * look, 0.02 * self.along[:, None]
+        top, bottom = (np.concatenate([x[:, :1] - past, x, x[:, 1:] + past], axis=1) for x in (top, bottom))      # a little past the part on every side
+        strips = [t for i in range(3) for t in ((top[:, i], top[:, i + 1], bottom[:, i]), (top[:, i + 1], bottom[:, i + 1], bottom[:, i]))]
+        self.skin = SimpleNamespace(triangles=np.stack([np.stack(t, axis=1) for t in strips], axis=1).reshape(-1, 3, 3))
+
+    def close_corners(self, line, piece, start, half, along, look, thick, real):
         """At the corner of a square tube you look along the next wall, not through this one. So when two thin lines meet, carry both on up to the corner."""
-        seen, many = np.flatnonzero(np.isfinite(thick)), line.max(initial=-1) + 1
+        seen = np.flatnonzero(np.isfinite(thick))
+        many = line.max(initial=-1) + 1
         low, high = np.full(many, len(line)), np.full(many, -1)
         np.minimum.at(low, line[seen], seen)
         np.maximum.at(high, line[seen], seen)
-        first = np.searchsorted(line, np.arange(many))
-        last = np.searchsorted(line, np.arange(many), side="right") - 1
-        gap = np.column_stack([low - first, last - high]) * size[first, None]
-        near = (high >= 0)[:, None] & (gap <= self.limit)
-        k, end = np.nonzero(near)
+        k = np.flatnonzero(high >= 0)                                       # the pieces of a line come one after the other, so these are the first and last of it
+        low, high, first = low[k], high[k], np.searchsorted(line, k)
+        last = np.searchsorted(line, k, side="right") - 1
+        size = 2 * half[low]
+        near = np.column_stack([low - first, last - high]) * size[:, None]
+        points = np.stack([start[first] - along[first] * half[first, None], start[last] + along[last] * half[last, None]], axis=1)
+        k, end = np.nonzero(near <= self.limit)
         if len(k) > 1:
-            points = ends[first[k], end]
-            meets = np.unique([j for pair in cKDTree(points).query_pairs(0.03) if k[pair[0]] != k[pair[1]] for j in pair]).astype(int)
-            for j in meets[gap[k[meets], end[meets]] > 0]:
-                here = slice(first[k[j]], low[k[j]]) if end[j] == 0 else slice(high[k[j]] + 1, last[k[j]] + 1)
-                thick[here] = thick[low[k[j]] if end[j] == 0 else high[k[j]]]
+            meets = np.unique([j for pair in cKDTree(points[k, end]).query_pairs(0.03) if k[pair[0]] != k[pair[1]] for j in pair]).astype(int)
+            for j in meets[near[k[meets], end[meets]] > 0]:
+                here, like = (slice(first[k[j]], low[k[j]]), low[k[j]]) if end[j] == 0 else (slice(high[k[j]] + 1, last[k[j]] + 1), high[k[j]])
+                look[here], thick[here], real[here] = look[like], thick[like], real[like]
 
     def sheets(self, k):
         """These cuts as triangles, two for each."""
-        half, through = self.along[k] * self.half[k, None], self.look[k] * self.thick[k, None]
-        a, b = self.start[k] - half, self.start[k] + half
-        return np.stack([a, b, a + through], axis=1), np.stack([b, b + through, a + through], axis=1)
+        a, b, c, d = self.edge[k].transpose(1, 0, 2)
+        return np.stack([a, b, c], axis=1), np.stack([b, d, c], axis=1)
 
     def between(self, p, q, which=False):
-        """Is there a cut between p and q? Long lines are tested bit by bit. With which, also returns every (line, cut) that meet."""
-        size = np.linalg.norm(q - p, axis=1)
-        bits = np.maximum(np.ceil(size / self.limit), 1).astype(int)
-        line = np.repeat(np.arange(len(p)), bits)
-        k = np.arange(len(line)) - np.repeat(np.cumsum(bits) - bits, bits)
-        go = (q - p)[line] / bits[line, None]
-        first = p[line] + go * k[:, None]
-        last, out, seen = first + go, np.zeros(len(p), bool), []
-        for s, c in self.boxes.pairs(np.minimum(first, last), np.maximum(first, last)):
-            a, d = first[s] - self.start[c], go[s]
-            from_a, to_b = ((x * self.across[c]).sum(axis=1) for x in (a, a + d))
-            cross = (from_a > 0) != (to_b > 0)
-            s, c, a, d, share = s[cross], c[cross], a[cross], d[cross], (from_a / np.where(cross, from_a - to_b, 1))[cross]
-            at = a + d * share[:, None]                                     # where the line meets the plane of the cut
-            deep = (at * self.look[c]).sum(axis=1)
-            hit = (np.abs((at * self.along[c]).sum(axis=1)) < self.half[c] + 0.02) & (deep > -0.03) & (deep < self.thick[c] + 0.03)
-            out[line[s[hit]]] = True
-            seen.append((line[s[hit]], c[hit]))
-        return (out, *(np.concatenate([x[i] for x in seen] or [np.zeros(0, int)]) for i in (0, 1))) if which else out
+        """Is there a cut between p and q? With which, also returns every (line, cut, how far along) that meet."""
+        out, seen = np.zeros(len(p), bool), [(np.zeros(0, int), np.zeros(0, int), np.zeros(0))]
+        for line, tri, t in meets(self.skin, p, q - p):
+            out[line] = True
+            seen.append((line, tri // 6, t))
+        return (out, *(np.concatenate(x) for x in zip(*seen))) if which else out
 
 
 def pairs_of(a, b):
@@ -473,7 +563,7 @@ def refine(v, f, cuts, size):
         p = v[f]
         side = np.linalg.norm(p - np.roll(p, -1, axis=1), axis=2)
         long, split = np.flatnonzero(side.max(axis=1) > size), np.zeros(len(f), bool)
-        for _, i in Boxes(p[long].min(axis=1), p[long].max(axis=1)).pairs(cuts.boxes.low, cuts.boxes.high):
+        for _, i in Boxes(p[long].min(axis=1), p[long].max(axis=1)).pairs(cuts.edge.min(axis=1) - 0.03, cuts.edge.max(axis=1) + 0.03):
             split[long[i]] = True
         done.append(f[~split])
         f, longest = f[split], side[split].argmax(axis=1)
@@ -516,8 +606,12 @@ def take_apart(m, cuts, size):
     normal = np.cross(q - p, r - p)
     split = SimpleNamespace(vertices=v, faces=f, triangles=v[f], normal=unit(normal))
     whole = SimpleNamespace(vertices=v, faces=np.asarray(m.faces), triangles=np.asarray(m.triangles), normal=np.asarray(m.face_normals))
-    edge = pairs_of(f.ravel(), np.roll(f, -1, axis=1).ravel())[0]
-    parted, line, cut = cuts.between(v[edge[:, 0]], v[edge[:, 1]], which=True)
+    edge, which = pairs_of(f.ravel(), np.roll(f, -1, axis=1).ravel())
+    parted, line, cut, along = cuts.between(v[edge[:, 0]], v[edge[:, 1]], which=True)
+    where = np.full(len(edge), 0.5)
+    where[line] = along
+    where = np.where(edge[which, 0] == f.ravel(), where[which], 1 - where[which]).reshape(-1, 3)      # how far along each side of each triangle the cut is
+    tip = where * (1 - np.roll(where, 1, axis=1))                           # the share of a triangle that a cut takes off at each corner
     links, across, total = [edge[~parted]], edge[line], len(v)              # two corners belong together when no cut goes between them
 
     for way in (-1, 1):                                                     # and so do the near and the far surface on one side of a cut
@@ -529,11 +623,18 @@ def take_apart(m, cuts, size):
         """Which piece each point is in, the pieces on both sides of each cut edge, and whether each piece is thicker than the limit."""
         count, label = groups(np.vstack(links), total)
         side = label[across]
-        share = np.maximum(np.bincount(side.ravel(), minlength=count), 1)   # measure volume from the middle of a piece's own cuts, so its open ends add nothing
-        centre = np.column_stack([np.bincount(side.ravel(), np.repeat(x, 2), count) for x in cuts.middle[cut].T]) / share[:, None]
-        of = label[f[:, 0]]
-        volume = np.bincount(of, ((p - centre[of]) * normal).sum(axis=1) / 6, count)
-        return label, side, 2 * volume > limit * np.bincount(of, np.linalg.norm(normal, axis=1) / 2, count)      # a plate of thickness t has volume = t x area / 2
+        many = np.maximum(np.bincount(side.ravel(), minlength=count), 1)    # measure volume from the middle of a piece's own cuts, so its open ends add nothing
+        centre = np.column_stack([np.bincount(side.ravel(), np.repeat(x, 2), count) for x in cuts.middle[cut].T]) / many[:, None]
+        of = label[f]
+        odd = of != np.roll(of, -1, axis=1)
+        lone = odd & np.roll(odd, 1, axis=1)                                # a corner on its own side of a cut gets the tip, its neighbour the rest
+        share = np.where(lone, tip, np.where(np.roll(lone, 1, axis=1), 1 - np.roll(tip, 1, axis=1), 0))
+        share[~odd.any(axis=1)] = 1, 0, 0
+        share[odd.all(axis=1)] = 1 / 3
+        area = np.linalg.norm(normal, axis=1)[:, None] / 2 * share
+        volume = ((p[:, None] - centre[of]) * normal[:, None]).sum(axis=2) / 6 * share
+        area, volume = (np.bincount(of.ravel(), x.ravel(), count) for x in (area, volume))
+        return label, side, 2 * volume > limit * area                       # a plate of thickness t has volume = t x area / 2
 
     label, side, solid = pieces()
     apart = np.unique(side[solid[side]])
@@ -593,9 +694,9 @@ def name_joints(cuts, cut, side, solid, label, v, f):
             strip = groups(cKDTree(middle).query_pairs(1.2 * cuts.limit, output_type="ndarray"), len(k))[1]
             ends = np.stack([middle - half, middle + half], axis=1)
             wide = max(2 * np.linalg.norm(x - x.mean(axis=(0, 1)), axis=2).max() for x in (ends[strip == i] for i in np.unique(strip)))
-            here = np.flatnonzero(strip == strip[cuts.thick[k].argmin()])
+            here = np.flatnonzero(strip == strip[cuts.real[k].argmin()])
             place = middle[here[np.linalg.norm(middle[here] - middle[here].mean(axis=0), axis=1).argmin()]]
-            least, (corner, far) = cuts.thick[k].min(), cuts.bend
+            least, (corner, far) = cuts.real[k].min(), cuts.bend
             waist = np.flatnonzero(thin[label[corner]] & (far < least - 1e-3))  # a blended sheet is thinnest somewhere between its cuts
             if len(waist):
                 least, place = far[waist].min(), v[corner[waist[far[waist].argmin()]]]
