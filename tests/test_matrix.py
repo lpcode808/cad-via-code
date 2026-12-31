@@ -415,6 +415,25 @@ def prism(points, y=20): return cq.Workplane("XZ").polyline(points).close().extr
 def v_groove(left, half): return block(40, 20, 3).cut(prism([(-half, 3), (half, 3), (0, left)], 60).translate((0, 30, 0)))
 def flexure(): return functools.reduce(lambda b, at: b.union(block(0.3, 6, 8, (*at, 0))), [(-10, -12.5), (-10, 12.5), (10, -12.5), (10, 12.5)], block(60, 40, 8).cut(block(50, 30, 8)).union(block(30, 20, 8)))
 def blended(waist): return cq.Workplane("XZ").lineTo(10, 0).threePointArc((5 + waist / 2, 5), (10, 10)).lineTo(0, 10).threePointArc((5 - waist / 2, 5), (0, 0)).close().extrude(10)
+def two_grooves(shift, thick, skew=0, bottom="round"):
+    """A V groove from above and one from below that do not line up: the thinnest place runs at a slant from one to the other."""
+    top = prism([(-2, 3), (2, 3), (shift / 2, 1.5 + thick / 2)], 60)
+    under = prism([(-2, 0), (2, 0), (-shift / 2, 1.5 - thick / 2)], 60) if bottom == "V" else cq.Workplane("XZ").center(-shift / 2, 0).circle(1.5 - thick / 2).extrude(60)
+    return block(40, 20, 3).cut(top.translate((0, 30, 0))).cut(under.translate((0, 30, 0)).rotate((0, 0, 0), (0, 0, 1), skew))
+def round_tube(n, wall, inside=None, r=6):
+    """A round tube between two rings, saved with only n flat sides, and perhaps another number inside. All corners are on the round shape."""
+    many = lambda r, n, h, z=0: cq.Workplane("XY").workplane(offset=z).polygon(n, 2 * r).extrude(h)
+    return many(r + 2, n, 4).union(many(r + 2, n, 4, 14)).union(many(r, n, 18)).cut(many(r - wall, inside or n, 18))
+def rings_inside(wall): return rod(24, 20).cut(rod(24 - 2 * wall, 12, 4)).cut(rod(16, 20))
+def blended_ring(thick):
+    """A disc between a hub and a rim that gets thinner little by little from both sides."""
+    both = cq.Workplane("XZ").moveTo(0, 0).lineTo(6, 0).threePointArc((11, 4 - thick / 2), (16, 0)).lineTo(20, 0).lineTo(20, 8)
+    return both.lineTo(16, 8).threePointArc((11, 4 + thick / 2), (6, 8)).lineTo(0, 8).close().revolve(360, (0, 0, 0), (0, 1, 0))
+def filleted_disc(thick, wide, r=1):
+    """A disc between a hub and a rim, flat below, with a fillet at both ends of the thin part."""
+    a, b = 11 - wide / 2, 11 + wide / 2
+    top = cq.Workplane("XZ").moveTo(0, 0).lineTo(20, 0).lineTo(20, 8).lineTo(b + r, 8).lineTo(b + r, thick + r).radiusArc((b, thick), r)
+    return top.lineTo(a, thick).radiusArc((a - r, thick + r), r).lineTo(a - r, 8).lineTo(0, 8).close().revolve(360, (0, 0, 0), (0, 1, 0))
 def scattered(part, tmp):
     """The same shape with extra corners in random places, so the edges run every way."""
     m, rng = trimesh.load(save(part, tmp / "neat.stl", 0.2)), np.random.default_rng(5)
@@ -443,6 +462,22 @@ JOINTS = {  # name: (part, what the FAIL line has to suggest). The first three u
     "steep V groove": (lambda tmp: v_groove(0.3, 1.5), "0.30"),
     "stage on four flexure blades": (lambda tmp: flexure(), "0.30 4"),
     "three blocks in a row, two hinges": (lambda tmp: leaves(0.3).union(leaves(0.3).translate((22, 0, 0))), "0.30 2"),
+    # patch 15: these used to pass, or were measured as much thicker than they are
+    "two V grooves that do not line up": (lambda tmp: prism([(8.7, 5.6), (0.7, 5.6), (0.7, 2.9), (0.2, 1.6), (-0.7, 2.9), (-0.7, 5.6), (-8.7, 5.6), (-8.7, 0), (-0.7, 0), (0, 1.35), (0.7, 0), (8.7, 0)]), "0.32"),
+    "V grooves 0.1 mm apart sideways": (lambda tmp: two_grooves(0.1, 0.2, bottom="V"), "0.23"),
+    "V over a round groove, skewed": (lambda tmp: two_grooves(0.3, 0.2, 3), "0.20"),
+    "24-sided tube, 0.35 mm": (lambda tmp: spool_with_sides(24, 0.35), "0.35"),
+    "0.38 mm round tube, 12 sides": (lambda tmp: round_tube(12, 0.38), "0.38"),
+    "0.38 mm round tube, 24 sides": (lambda tmp: round_tube(24, 0.38), "0.38"),
+    "disc with 1 mm fillets, flat below": (lambda tmp: filleted_disc(0.2, 3), "0.20"),
+    "disc with 1 mm fillets that nearly meet": (lambda tmp: filleted_disc(0.2, 0.5), "0.20"),
+    # and these were found, but are near enough to the ones above to break with them
+    "V grooves 0.3 mm apart, turned any way up": (lambda tmp: turned(two_grooves(0.3, 0.2, bottom="V"), tmp), "0.33"),
+    "0.37 mm round tube, 60 sides outside and 44 inside": (lambda tmp: round_tube(60, 0.37, 44), "0.37"),
+    "eight-sided tube, walls 0.37 mm": (lambda tmp: spool_with_sides(8, 0.37), "0.37"),
+    "0.3 mm tube with the rings inside": (lambda tmp: rings_inside(0.3), "0.30"),
+    "blended disc": (lambda tmp: blended_ring(0.3), "0.30"),
+    "blended disc, triangles every way": (lambda tmp: scattered(blended_ring(0.305), tmp), "0.31"),
 }
 
 @pytest.mark.parametrize("name", JOINTS)
@@ -458,6 +493,8 @@ def test_p14_tip_above_a_slanted_disc_is_not_a_neck(tmp_path):
 
 def two_kinds(): return leaves(0.3).union(leaves(0.2).translate((22, 0, 0)))
 def tabs(): return SHEETS["two 0.3 mm snap-off tabs"]()
+def wires(n=1, d=0.2, gap=3): return far(gap).union(cq.Workplane("YZ").pushPoints([(2 * i - n + 1, 5) for i in range(n)]).circle(d / 2).extrude(10 + gap))
+def bridged(part): return part.union(block(5, 2, 2, (6.5, 4, 0)))              # something stronger beside the wire: nothing falls apart without it
 HINGES = {  # (part, options, exit code, what the output has to say)
     "limit stays on for the rest of the part": (lambda: leaves(0.3).cut(rod(4, 9).translate((12, 7.8, 0))), ["--min-wall", 0.4, "--hinge", 0.3], 1, ["PASS hinge 0.3", "FAIL thinnest spot", "the hole at"]),
     "a second sheet nobody named": (two_kinds, ["--hinge", 0.3], 1, ["PASS hinge 0.3", "FAIL thinnest spot", "add --hinge 0.20"]),
@@ -482,9 +519,80 @@ def test_p14_hinge_option(tmp_path, name):
     code, out = gate(save(part(), tmp_path / "part.stl"), *args)
     assert code == want and all(text in out for text in say), f"exit {code}\n{out}"
 
-@pytest.mark.parametrize("spec", [["0"], ["-0.3"], ["0.3", "0"], ["0.3", "1.5"], ["0.3", "2", "1"], ["nan"]], ids=" ".join)
+BAD_SPECS = [["0"], ["-0.3"], ["0.3", "0"], ["0.3", "1.5"], ["0.3", "2", "1"], ["nan"]]
+@pytest.mark.parametrize("spec", BAD_SPECS, ids=" ".join)
 def test_p14_bad_hinge_option_is_refused(tmp_path, spec):
     assert gate(save(plate(), tmp_path / "part.stl"), "--hinge", *spec)[0] == 2
+
+# ---------- wires that are meant (patch 15) ----------
+WIRES = {  # (part, what the FAIL line has to suggest)
+    **{name: (WAISTS[name][0], hint) for name, hint in {"neck: blocks joined by a 0.2 mm wire": "0.20", "neck: 2 mm long wire, 400 mm part": "0.30", "neck: upright wire": "0.20",
+       "neck: short wire between two rounded blocks": "0.20", "neck: diagonal wire": "0.20", "neck: block hanging from an arm by a wire": "0.20", "neck: smooth hourglass, 0.1 mm waist": "0.10"}.items()},
+    "square wire, 0.25 x 0.35 mm": (lambda: far(3).union(block(11, 0.35, 0.25, (6.5, 0, 5))), "0.25"),
+    "four wires": (lambda: wires(4), "0.20 4"),
+    "three blocks in a row, two wires": (lambda: wires().union(wires().translate((13, 0, 0))), "0.20 2"),
+    "wire beside a solid bar": (lambda: bridged(wires()), "0.20"),
+    "two wires beside a solid bar": (lambda: bridged(wires(2, 0.3)), "0.30 2"),
+}
+
+@pytest.mark.parametrize("name", WIRES)
+def test_p15_wire(tmp_path, name):
+    part, wire = WIRES[name]
+    path = save(part(), tmp_path / "part.stl", 0.1)
+    code, out = gate(path); assert code == 1 and "FAIL thinnest spot" in out and f"--wire {wire}\n" in out, out
+    code, out = gate(path, "--min-wall", 0.4, "--wire", *wire.split()); assert code == 0 and "PASS wire" in out and "PASS thinnest spot" in out, out
+
+WIRE_OPTION = {  # (part, options, exit code, what the output has to say)
+    "limit stays on for the rest of the part": (lambda: wires().cut(rod(4, 20).translate((0, 2.8, 0))), ["--min-wall", 0.4, "--wire", 0.2], 1, ["PASS wire 0.2", "FAIL thinnest spot", "the hole at"]),
+    "a second wire nobody named": (lambda: wires(1, 0.3).union(wires(2).translate((0, 3, 0))), ["--wire", 0.3], 1, ["PASS wire 0.3", "add --wire 0.20 2"]),
+    "both named": (lambda: wires(1, 0.3).union(wires(2).translate((0, 3, 0))), ["--wire", 0.3, "--wire", 0.2, 2], 0, ["PASS wire 0.3", "PASS wire 0.2", "PASS thinnest spot"]),
+    "wrong thickness": (wires, ["--wire", 0.3], 1, ["FAIL wire 0.3", "0 found", "FAIL thinnest spot"]),
+    "fewer than the brief says": (wires, ["--wire", 0.2, 2], 1, ["FAIL wire 0.2", "1 found"]),
+    "more than the brief says": (lambda: wires(4), ["--wire", 0.2, 3], 1, ["FAIL wire 0.2", "4 found"]),
+    "named twice for two": (lambda: wires(2), ["--wire", 0.2, "--wire", 0.2], 0, ["PASS wire 0.2", "2 found"]),
+    "a nick in the wire": (lambda: wires(1, 0.3).cut(block(0.5, 1, 1, (6.5, 0, 4))), ["--wire", 0.3], 1, ["FAIL wire 0.3", "FAIL thinnest spot"]),
+    "a sheet is not a wire": (lambda: leaves(0.3), ["--wire", 0.3], 1, ["FAIL wire 0.3", "0 found", "add --hinge 0.30"]),
+    "a wire is still not a hinge": (wires, ["--hinge", 0.2], 1, ["FAIL hinge 0.2", "0 found", "add --wire 0.20"]),
+    "a wire and a sheet": (lambda: wires().union(block(11, 3, 0.3, (6.5, 3, 5))), ["--wire", 0.2, "--hinge", 0.3], 0, ["PASS wire 0.2", "PASS hinge 0.3", "PASS thinnest spot"]),
+    "a pin that ends in the air is not a wire": (lambda: block(20, 20, 5).union(rod(0.3, 10)), ["--wire", 0.3], 1, ["FAIL wire 0.3", "0 found", "PASS thinnest spot"]),
+    "wire thicker than the limit": (lambda: wires(1, 0.6), ["--wire", 0.6], 0, ["PASS wire 0.6", "PASS thinnest spot"]),
+    "higher limit": (lambda: wires(1, 0.6), ["--min-wall", 0.8, "--wire", 0.6], 0, ["PASS wire 0.6", "PASS thinnest spot"]),
+    "limit off, wire still counted": (wires, ["--min-wall", 0, "--wire", 0.2, 2], 1, ["FAIL wire 0.2", "1 found"]),
+    "open mesh": (wall, ["--wire", 0.3], 1, ["FAIL wire 0.3", "not a closed solid"]),
+}
+
+@pytest.mark.parametrize("name", WIRE_OPTION)
+def test_p15_wire_option(tmp_path, name):
+    part, args, want, say = WIRE_OPTION[name]
+    code, out = gate(save(part(), tmp_path / "part.stl", 0.1), *args)
+    assert code == want and all(text in out for text in say), f"exit {code}\n{out}"
+
+@pytest.mark.parametrize("spec", BAD_SPECS, ids=" ".join)
+def test_p15_bad_wire_option_is_refused(tmp_path, spec):
+    assert gate(save(plate(), tmp_path / "part.stl"), "--wire", *spec)[0] == 2
+
+ROUND_ENOUGH = {  # sound round walls saved with few triangles: the file measures a little under 0.4 mm between the flat sides
+    **{f"0.4 mm tube, {n} sides, {2 * r} mm wide": (lambda n=n, r=r: round_tube(n, 0.4, None, r)) for n in (12, 19, 24, 48) for r in (6, 20)},
+    "0.42 mm tube, 60 sides outside and 44 inside": lambda: round_tube(60, 0.42, 44),
+    "0.45 mm tube with the rings inside": lambda: rings_inside(0.45),
+    "0.42 mm blended disc": lambda: blended_ring(0.42),
+    "0.42 mm disc with fillets": lambda: filleted_disc(0.42, 0.5),
+    "0.42 mm between two grooves": lambda: two_grooves(0.1, 0.42, 1),
+}
+
+@pytest.mark.parametrize("name", ROUND_ENOUGH)
+def test_p15_no_false_alarm(tmp_path, name):
+    code, out = gate(save(ROUND_ENOUGH[name](), tmp_path / "part.stl", 0.1), "--min-wall", 0.4)
+    assert code == 0 and "PASS thinnest spot" in out, out
+
+def test_p15_boxes_finds_every_pair():
+    import check_stl
+    rng = np.random.default_rng(1)
+    low, ask = rng.random((900, 3)) * 50, rng.random((300, 3)) * 50
+    high, to = low + rng.random((900, 3)) ** 8 * 40, ask + rng.random((300, 3)) ** 4 * 10
+    found = [pair for i, j in check_stl.Boxes(low, high).pairs(ask, to, most=500) for pair in zip(i.tolist(), j.tolist())]
+    want = np.argwhere(((ask[:, None] <= high) & (to[:, None] >= low)).all(axis=2))
+    assert len(found) == len(want) > 300 and set(found) == set(map(tuple, want.tolist()))
 
 def link(i, d=3.2):
     return cq.Workplane("XZ").center(8, 0).circle(d / 2).revolve(360, (-8, 0, 0), (-8, 1, 0)).rotate((0, 0, 0), (1, 0, 0), 45 if i % 2 else -45).translate((i * 12.5, 0, 0))
@@ -516,9 +624,8 @@ def test_p14_print_in_place_part_passes(tmp_path, name):
     code, out = gate(save(part(tmp_path), tmp_path / "part.stl", 0.1), "--bodies", bodies, "--min-wall", 0.4)
     assert code == 0 and "PASS thinnest spot" in out, f"exit {code}\n{out}"
 
-GAPS = {  # joints the check still misses
-    "two V grooves that do not line up": (lambda: prism([(8.7, 5.6), (0.7, 5.6), (0.7, 2.9), (0.2, 1.6), (-0.7, 2.9), (-0.7, 5.6), (-8.7, 5.6), (-8.7, 0), (-0.7, 0), (0, 1.35), (0.7, 0), (8.7, 0)]), []),
-    "24-sided tube, 0.35 mm": (lambda: spool_with_sides(24, 0.35), []),      # so close to the limit it looks like a 0.4 mm round tube saved with few triangles
+GAPS = {  # what the check still misses
+    "slanted 0.35 mm wire beside a solid bar, not named": (lambda tmp: turned(bridged(wires(1, 0.35)), tmp), []),      # the slices see only wires that run along X, Y or Z
 }
 
 # ---------- smooth necks and wires (patch 10) ----------
@@ -630,7 +737,7 @@ def test_p09_no_false_alarm(tmp_path, name):
 @pytest.mark.parametrize("name", GAPS)
 def test_gap_checker(tmp_path, name):
     part, args = GAPS[name]
-    code, out = gate(save(part(), tmp_path / "part.stl"), *args)
+    code, out = gate(save(part(tmp_path), tmp_path / "part.stl"), *args)
     if code == "CRASH": pytest.fail(out)
     assert code == 1, out
 

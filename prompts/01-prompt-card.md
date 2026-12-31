@@ -6,7 +6,7 @@ Use CadQuery (or build123d if it is already installed) for the solid and keep th
 
 Done means, in this order:
 1. The script asserts size, single solid and validity, and prints the measured numbers beside the targets.
-2. The exported STL is watertight, one body, sits on the bed (minimum Z equal to 0), matches target size, passes the volume check, has every expected round hole in place, and has no neck, hole edge or sheet joining two blocks thinner than the nozzle, except a hinge the brief names. `code/check_stl.py` in this repository checks these (`--size`, `--volume`, `--hole WIDTH X Y`, `--min-wall 0.4`, `--hinge THICKNESS COUNT` for a sheet that is meant to bend; it uses a curve-aware volume allowance by default, or pass `--volume-pct 0.5` for a flat 0.5 percent rule). Say so if you have no slicer to check for empty layers at 0.2 mm.
+2. The exported STL is watertight, one body, sits on the bed (minimum Z equal to 0), matches target size, passes the volume check, has every expected round hole in place, and has no neck, hole edge or sheet joining two blocks thinner than the nozzle, except a hinge or a wire the brief names. `code/check_stl.py` in this repository checks these (`--size`, `--volume`, `--hole WIDTH X Y`, `--min-wall 0.4`, `--hinge THICKNESS COUNT` for a sheet that is meant to bend, `--wire THICKNESS COUNT` for a thin wire that is meant; it uses a curve-aware volume allowance by default, or pass `--volume-pct 0.5` for a flat 0.5 percent rule). Say so if you have no slicer to check for empty layers at 0.2 mm.
 3. Overhangs stay within 40 degrees, or the report lists each one (checked separately from `code/check_stl.py`).
 4. A render from the side the faces point toward, plus one from above.
 
