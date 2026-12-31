@@ -224,25 +224,72 @@ def hole_rows(m, axis, targets, tol, cuts):
     return [hole_row(m, axis, t, tol, cuts) for t in targets] + ([("holes not in your list", None, text, None)] if other else [])
 
 
+class Boxes:
+    """Finds which boxes touch without trying every pair. Eight boxes that are alike in size and close together go in a bigger box, eight of those in the
+    next one, and so on. What misses the big box misses everything in it."""
+    def __init__(self, low, high):
+        middle, code = (low + high) / 2, np.zeros(len(low), np.int64)
+        cell = ((middle - middle.min(axis=0, initial=np.inf)) / max(np.ptp(middle, axis=0).max() if len(low) else 0, 1e-9) * 1023).astype(np.int64)
+        for bit in range(10):                                               # one number for each place, with neighbours mostly close together
+            for axis in range(3):
+                code |= (cell[:, axis] >> bit & 1) << 3 * bit + axis
+        self.order = np.lexsort((code, np.ceil(np.log2(np.maximum((high - low).max(axis=1, initial=0), 1e-3)))))
+        self.low, self.high = low, high
+        self.levels = [(low[self.order].T, high[self.order].T)]
+        while self.levels[-1][0].shape[1] > 8:
+            low, high = self.levels[-1]
+            first = np.arange(0, low.shape[1], 8)
+            self.levels.append((np.minimum.reduceat(low, first, axis=1), np.maximum.reduceat(high, first, axis=1)))
+
+    def pairs(self, low, high, most=1_000_000):
+        """Yields (number of the box asked about, number of the box here) for all that touch, some at a time."""
+        low, high, top = low.T, high.T, self.levels[-1][0].shape[1]
+        todo = [(len(self.levels) - 1, np.repeat(np.arange(low.shape[1]), top), np.tile(np.arange(top), low.shape[1]))]
+        while todo:
+            level, i, j = todo.pop()
+            if len(i) > most:
+                todo += [(level, i[most:], j[most:])]
+                i, j = i[:most], j[:most]
+            for a, b, c, d in zip(*self.levels[level], low, high):
+                near = (a[j] <= d[i]) & (b[j] >= c[i])
+                i, j = i[near], j[near]
+            if not len(i):
+                continue
+            if level:
+                j = (j[:, None] * 8 + np.arange(8)).ravel()
+                real = j < self.levels[level - 1][0].shape[1]
+                todo.append((level - 1, np.repeat(i, 8)[real], j[real]))
+            else:
+                yield i, self.order[j]
+
+
+def boxes(m):
+    """The boxes round the triangles of a mesh, kept with it, because every look through the part needs them."""
+    if not hasattr(m, "boxes"):
+        m.boxes = Boxes(np.asarray(m.triangles).min(axis=1), np.asarray(m.triangles).max(axis=1))
+    return m.boxes
+
+
 def first_hit(m, start, look, skip, limit):
     """How far each line of sight goes inside the part before it meets a triangle, and which one. Infinite when nothing is within the limit."""
-    order = np.lexsort(np.round(start / 2).T)                               # neighbours together, so each batch needs few triangles
-    low, high = m.triangles.min(axis=1), m.triangles.max(axis=1)
-    least, most = np.minimum(start, start + limit * look) - 1e-6, np.maximum(start, start + limit * look) + 1e-6
-    far, face = np.full(len(start), np.inf), np.zeros(len(start), int)
-    touching = lambda rays, tris: tris[((low[tris] <= most[rays].max(axis=0, initial=-np.inf)) & (high[tris] >= least[rays].min(axis=0, initial=np.inf))).all(axis=1)]
-    big = [(rays, touching(rays, np.arange(len(low)))) for rays in np.array_split(order, len(order) // 1500 + 1)]
-    for part, close in ((part, touching(part, tris)) for rays, tris in big for part in np.array_split(rays, len(rays) // 50 + 1)):
-        i, j = np.nonzero(((low[close] <= most[part][:, None]) & (high[close] >= least[part][:, None])).all(axis=2))      # only pairs whose boxes touch
-        ray, tri = part[i], close[j]
-        v0, v1, v2 = m.triangles[tri].transpose(1, 0, 2)
+    far, face, corners = np.full(len(start), np.inf), np.zeros(len(start), int), np.asarray(m.triangles)
+    near = boxes(m)
+    if not len(start) or not limit > 0:
+        return far, face
+    bits = int(np.ceil(limit / max(2, (near.high.max(axis=0) - near.low.min(axis=0)).max() / 50)))      # a long look in short bits: its box would hold half the part
+    line, step = np.repeat(np.arange(len(start)), bits), limit / bits
+    a = start[line] + look[line] * (np.tile(np.arange(bits), len(start)) * step)[:, None]
+    b = a + look[line] * step
+    for i, tri in near.pairs(np.minimum(a, b) - 1e-6, np.maximum(a, b) + 1e-6):
+        ray = line[i]
+        v0, v1, v2 = corners[tri].transpose(1, 0, 2)
         d, e, f, s = look[ray], v1 - v0, v2 - v0, start[ray] - v0
         p, q = np.cross(d, f), np.cross(s, e)                               # where each line of sight meets each triangle (Moller-Trumbore)
         with np.errstate(divide="ignore", invalid="ignore"):
             det = (p * e).sum(axis=1)
             u, v, t = (s * p).sum(axis=1) / det, (q * d).sum(axis=1) / det, (q * f).sum(axis=1) / det
             hit = (np.abs(det) > 1e-9) & (u > -1e-6) & (v > -1e-6) & (u + v < 1 + 1e-6) & (t > 1e-4) & (t < limit - 1e-3)
-        hit &= (tri != skip[ray, 0]) & (tri != skip[ray, 1])
+        hit &= (tri != skip[ray, 0]) & (tri != skip[ray, 1]) & (t < far[ray])
         ray, tri, t = ray[hit], tri[hit], t[hit]
         last = np.argsort(-t, kind="stable")                                # farthest first, so the nearest is written last
         far[ray[last]], face[ray[last]] = t[last], tri[last]
@@ -363,8 +410,8 @@ class ThinCuts:
         self.across = unit(np.cross(self.along, self.look))
         self.start, self.middle = start, start + self.look * self.thick[:, None] / 2
         if len(i):
-            self.reach = float(np.hypot(self.half + 0.02, self.thick / 2 + 0.03).max())
-            self.tree = cKDTree(self.middle)
+            side, deep = np.abs(self.along) * (self.half[:, None] + 0.02), np.abs(self.look) * (self.thick[:, None] / 2 + 0.03)
+            self.boxes = Boxes(self.middle - side - deep, self.middle + side + deep)
 
     def close_corners(self, ends, line, part, size, thick):
         """At the corner of a square tube you look along the next wall, not through this one. So when two thin lines meet, carry both on up to the corner."""
@@ -398,18 +445,18 @@ class ThinCuts:
         k = np.arange(len(line)) - np.repeat(np.cumsum(bits) - bits, bits)
         go = (q - p)[line] / bits[line, None]
         first = p[line] + go * k[:, None]
-        near = self.tree.query_ball_point(first + go / 2, self.reach + size[line] / bits[line] / 2)
-        s, c = np.repeat(np.arange(len(line)), [len(n) for n in near]), np.fromiter((i for n in near for i in n), int)
-        a, d = first[s] - self.start[c], go[s]
-        from_a, to_b = ((x * self.across[c]).sum(axis=1) for x in (a, a + d))
-        cross = (from_a > 0) != (to_b > 0)
-        s, c, a, d, share = s[cross], c[cross], a[cross], d[cross], (from_a / np.where(cross, from_a - to_b, 1))[cross]
-        at = a + d * share[:, None]                                         # where the line meets the plane of the cut
-        deep = (at * self.look[c]).sum(axis=1)
-        hit = (np.abs((at * self.along[c]).sum(axis=1)) < self.half[c] + 0.02) & (deep > -0.03) & (deep < self.thick[c] + 0.03)
-        out = np.zeros(len(p), bool)
-        out[line[s[hit]]] = True
-        return (out, line[s[hit]], c[hit]) if which else out
+        last, out, seen = first + go, np.zeros(len(p), bool), []
+        for s, c in self.boxes.pairs(np.minimum(first, last), np.maximum(first, last)):
+            a, d = first[s] - self.start[c], go[s]
+            from_a, to_b = ((x * self.across[c]).sum(axis=1) for x in (a, a + d))
+            cross = (from_a > 0) != (to_b > 0)
+            s, c, a, d, share = s[cross], c[cross], a[cross], d[cross], (from_a / np.where(cross, from_a - to_b, 1))[cross]
+            at = a + d * share[:, None]                                     # where the line meets the plane of the cut
+            deep = (at * self.look[c]).sum(axis=1)
+            hit = (np.abs((at * self.along[c]).sum(axis=1)) < self.half[c] + 0.02) & (deep > -0.03) & (deep < self.thick[c] + 0.03)
+            out[line[s[hit]]] = True
+            seen.append((line[s[hit]], c[hit]))
+        return (out, *(np.concatenate([x[i] for x in seen] or [np.zeros(0, int)]) for i in (0, 1))) if which else out
 
 
 def pairs_of(a, b):
@@ -424,9 +471,10 @@ def refine(v, f, cuts, size):
     done, total = [], len(v)
     while len(f):
         p = v[f]
-        side, middle = np.linalg.norm(p - np.roll(p, -1, axis=1), axis=2), p.mean(axis=1)
-        split = side.max(axis=1) > size
-        split[split] = cuts.tree.query(middle[split])[0] <= np.linalg.norm(p[split] - middle[split, None], axis=2).max(axis=1) + cuts.reach
+        side = np.linalg.norm(p - np.roll(p, -1, axis=1), axis=2)
+        long, split = np.flatnonzero(side.max(axis=1) > size), np.zeros(len(f), bool)
+        for _, i in Boxes(p[long].min(axis=1), p[long].max(axis=1)).pairs(cuts.boxes.low, cuts.boxes.high):
+            split[long[i]] = True
         done.append(f[~split])
         f, longest = f[split], side[split].argmax(axis=1)
         a, b, c = (f[np.arange(len(f)), (longest + i) % 3] for i in range(3))
@@ -557,10 +605,9 @@ def name_joints(cuts, cut, side, solid, label, v, f):
 
 def touching(points, triangles, reach=0.05):
     """Which of these points lie on these triangles."""
-    on, low, high = np.zeros(len(points), bool), triangles.min(axis=1) - reach, triangles.max(axis=1) + reach
-    for i, point in enumerate(points):
-        near = triangles[((low <= point) & (high >= point)).all(axis=1)]
-        on[i] = len(near) and np.linalg.norm(trimesh.triangles.closest_point(near, np.tile(point, (len(near), 1))) - point, axis=1).min() < reach
+    on = np.zeros(len(points), bool)
+    for i, j in Boxes(triangles.min(axis=1) - reach, triangles.max(axis=1) + reach).pairs(points, points):
+        on[i[np.linalg.norm(trimesh.triangles.closest_point(triangles[j], points[i]) - points[i], axis=1) < reach]] = True
     return on
 
 
