@@ -349,13 +349,18 @@ class Round:
         long = np.bincount(which, np.linalg.norm(np.diff(np.asarray(m.vertices)[ends], axis=1)[:, 0], axis=1))
         most = np.zeros(len(area))                                          # the curve is this far out at most: a big flat face next to a rounded edge is not round
         np.maximum.at(most, side[which].ravel(), np.repeat(2 * area[side].min(axis=1)[which] / np.maximum(long, 1e-9)[which] * bend / 8, 2))
-        self.most = np.minimum(most, 0.05)[flat]                            # a coarser step than this is more likely a shape that is meant to have flat sides
+        self.most = most[flat]
 
     def outside(self, face, point):
         to = self.corners[face] - point[:, None]
         a, b, c = (np.linalg.norm(np.cross(to[:, i], to[:, (i + 1) % 3]), axis=1) for i in (1, 2, 0))
         share = np.column_stack([a, b, c]) / np.maximum(a + b + c, 1e-12)[:, None]
         return np.clip((share * (to * self.normal[face]).sum(axis=2)).sum(axis=1) / 2, -self.most[face], self.most[face])
+
+    def thickness(self, flat, *spots):
+        """The thickness of the round shape, from that of the mesh and the (triangle, point) at each end. The two ends of a tube wall nearly cancel out.
+        A difference of more than 0.05 mm is no longer a detail of the file: it is there in the print too."""
+        return flat + np.clip(sum(self.outside(*spot) for spot in spots), -0.05, 0.05)
 
 
 def sight(m, start, look, face, limit, curve):
@@ -366,7 +371,7 @@ def sight(m, start, look, face, limit, curve):
     hit = hit[(np.asarray(m.face_normals)[back[hit]] * look[hit]).sum(axis=1) > 0.1]
     flat, real = np.full((2, len(start)), np.inf)
     flat[hit] = far[hit]
-    real[hit] = far[hit] + curve.outside(face[hit], start[hit]) + curve.outside(back[hit], start[hit] + look[hit] * far[hit, None])
+    real[hit] = curve.thickness(far[hit], (face[hit], start[hit]), (back[hit], start[hit] + look[hit] * far[hit, None]))
     return flat, real
 
 
@@ -465,7 +470,7 @@ def thin_starts(m, limit, curve):
         begin = v[at] + inward + 0.005 * look                               # just inside the part
         far, back = first_hit(m, begin, look, np.full((len(at), 2), -1), limit + 0.1)
         ok = np.isfinite(far) & ((normal[back] * look).sum(axis=1) > 0.1)
-        far[ok] += 0.005 + curve.outside(back[ok], begin[ok] + look[ok] * far[ok, None])
+        far[ok] = curve.thickness(far[ok] + 0.005, (back[ok], begin[ok] + look[ok] * far[ok, None]))
         ok &= far < limit - 1e-3
         known[at], thin[at], through[at], far_side[at] = True, ok, look, far
         spread, last = near & thin[f].any(axis=1), near.copy()
@@ -519,22 +524,23 @@ class ThinCuts:
         close = np.linalg.norm(end[a] - end[b], axis=1) < np.minimum(self.half[a // 2], self.half[b // 2])      # on a fine wire the cuts are only 0.002 mm wide
         same = close & ((look[a] * look[b]).sum(axis=1) > 0.7)
         many, near = groups(np.column_stack([a, b])[same], len(end))
-        end, look = (np.column_stack([np.bincount(near, x) for x in y.T])[near] / np.bincount(near)[near, None] for y in (end, look))
-        most = np.zeros(many)
-        np.maximum.at(most, near, deep)
-        end, look, deep = end.reshape(-1, 2, 3), unit(look).reshape(-1, 2, 3), most[near].reshape(-1, 2, 1)
+        end, shared = (np.column_stack([np.bincount(near, x) for x in y.T])[near] / np.bincount(near)[near, None] for y in (end, look))
+        shared, most = unit(shared), np.zeros(many)
+        np.maximum.at(most, near, deep / np.maximum((look * shared).sum(axis=1), 0.7))      # at a corner the shared way leans, so it is longer
+        end, look, deep = end.reshape(-1, 2, 3), shared.reshape(-1, 2, 3), most[near].reshape(-1, 2, 1)
         self.edge = np.concatenate([end, end + look * deep], axis=1)        # the four corners: two on the near side, two on the far side
         self.middle = self.edge.mean(axis=1)
-        top, bottom, past = end - 0.03 * look, end + (deep + 0.03) * look, 0.02 * self.along[:, None]
-        top, bottom = (np.concatenate([x[:, :1] - past, x, x[:, 1:] + past], axis=1) for x in (top, bottom))      # a little past the part on every side
-        strips = [np.stack(t, axis=1) for i in range(3) for t in ((top[:, i], top[:, i + 1], bottom[:, i]), (top[:, i + 1], bottom[:, i + 1], bottom[:, i]))]
         free, out = np.ones(len(near), bool), np.stack([-self.along, self.along], axis=1).reshape(-1, 3)
-        goes_on = same & ((out[a] * out[b]).sum(axis=1) < -0.5)             # where the next cut carries on from this one, the piece past the end is not needed
+        goes_on = same & ((out[a] * out[b]).sum(axis=1) < -0.5)
         free[a[goes_on]] = free[b[goes_on]] = False
-        free = free.reshape(-1, 2)
-        self.skin = SimpleNamespace(triangles=np.vstack([strips[2], strips[3], *(strips[i][free[:, i // 4]] for i in (0, 1, 4, 5))]))
-        number = np.arange(len(end))
-        self.of = np.concatenate([number, number, *(number[free[:, i // 4]] for i in (0, 1, 4, 5))])      # which cut each triangle belongs to
+        free, number = free.reshape(-1, 2), np.arange(len(end))
+        flat = (look[:, 0] * look[:, 1]).sum(axis=1) > 0.995
+        level = [end - 0.03 * look, end, end + look * deep, end + (deep + 0.03) * look]      # a little past the part on both sides
+        past = [np.stack(x, axis=1) for way, i in ((-0.02, 0), (0.02, 1)) for x in [(y[:, i] + way * self.along, y[:, i]) for y in (level[0], level[3])]]
+        quads = [(level[0], level[3], flat), *((level[i], level[i + 1], ~flat) for i in range(3)),      # a twisted cut needs an edge right along the surface
+                 (past[0], past[1], free[:, 0]), (past[2], past[3], free[:, 1])]      # and past an end where no other cut carries on
+        self.skin = SimpleNamespace(triangles=np.vstack([np.stack(t, axis=1)[some] for a, b, some in quads for t in ((a[:, 0], a[:, 1], b[:, 0]), (a[:, 1], b[:, 1], b[:, 0]))]))
+        self.of = np.concatenate([number[some] for *_, some in quads for _ in range(2)])      # which cut each triangle belongs to
 
     def close_corners(self, line, piece, start, half, along, look, thick, real):
         """At the corner of a square tube you look along the next wall, not through this one. So when two thin lines meet, carry both on up to the corner."""
@@ -615,15 +621,16 @@ def joints(m, limit, every=False):
     """Find where something thinner than the limit is all that joins two blocks. Cut the part at every place where thin material starts, whatever the shape
     of the sheet: flat, round a hub, a tube, or blended into the blocks. A fin, a lip or a thin wall falls off and is thin itself, so it never counts.
     Only when two pieces thicker than the limit come apart is the thin material between them a joint. Returns (thickness, kind, place, its triangles).
-    With every, also returns each wire that has something stronger beside it, as the kind "a wire"."""
+    Also lists each wire that has something stronger beside it, as the kind "a wire". Without every, it stops after a rough look if nothing comes apart."""
     cuts = ThinCuts(m, limit)
     if not len(cuts.start) or not every and not take_apart(m, cuts, 2 * limit):      # a rough look is quick, and more likely to see too many joints than too few
         return []
-    return take_apart(m, cuts, limit / 2, every)
+    return take_apart(m, cuts, limit / 2, True)
 
 
-def take_apart(m, cuts, size, every=False):
-    """Cut the part, see which pieces are left, and list the joints between those thicker than the limit. Size is how finely to split the triangles near a cut."""
+def take_apart(m, cuts, size, wires=False):
+    """Cut the part, see which pieces are left, and list the joints between those thicker than the limit. Size is how finely to split the triangles near a cut.
+    With wires, also list the wires that go from a piece back to the same piece."""
     limit, many = cuts.limit, len(cuts.start)
     v, f, origin = refine(np.asarray(m.vertices), np.asarray(m.faces), cuts, size)
     p, q, r = v[f].transpose(1, 0, 2)
@@ -662,7 +669,7 @@ def take_apart(m, cuts, size, every=False):
 
     label, side, solid = pieces()
     apart = np.unique(side[solid[side]])
-    if len(apart) < (1 if every else 2):
+    if len(apart) < (1 if wires else 2):
         return []
     rng, of, seen, roomy = np.random.default_rng(0), label[f[:, 0]], [], []
     walls = np.vstack([whole.triangles, *cuts.sheets(np.arange(many))])
@@ -679,14 +686,15 @@ def take_apart(m, cuts, size, every=False):
         total += len(face)
     label, side, solid = pieces()
     solid &= np.bincount(label[np.concatenate(seen)], np.concatenate(roomy), len(solid)) > 0
-    return name_joints(m, cuts, cut, side, solid, label, split, origin, every)
+    return name_joints(m, cuts, cut, side, solid, label, split, origin, wires)
 
 
-def name_joints(m, cuts, cut, side, solid, label, split, origin, every):
+def name_joints(m, cuts, cut, side, solid, label, split, origin, wires):
     """Turn the pieces on both sides of each cut edge into a list of joints. Two tabs between the same two blocks are two joints."""
     v, f, rows = split.vertices, split.faces, []
     parted = side[:, 0] != side[:, 1]
     side, cut = side[parted], cut[parted]
+    at_block = np.unique(cut[solid[side].any(axis=1)])                      # the others are creases in the middle of a sheet or along a wire
 
     def strips(k):
         """The rows of cuts among these, and how wide the widest one is: from the end that is farthest out to the one farthest from that."""
@@ -700,6 +708,7 @@ def name_joints(m, cuts, cut, side, solid, label, split, origin, every):
 
     def add(k, thin, kind=None):
         """One more joint: these cuts, and the thin pieces that go with them."""
+        k = k[np.isin(k, at_block)]
         (strip, wide), middle = strips(k), cuts.middle[k]
         kind = kind or ("a sheet" if wide >= cuts.limit else "a neck")
         here = np.flatnonzero(strip == strip[cuts.real[k].argmin()])
@@ -718,7 +727,7 @@ def name_joints(m, cuts, cut, side, solid, label, split, origin, every):
                 place = start[i] + look[i] * least / 2
         rows.append((float(least), kind, place, np.vstack([split.triangles[skin], *cuts.sheets(k)])))
 
-    if every:                                                               # a wire that goes from a block back to the same block
+    if wires:                                                               # those that go from a block back to the same block
         sheet, end = groups(side[~solid[side].any(axis=1)], len(solid))[1], solid[side].sum(axis=1) == 1
         block, wire = (np.where(solid[side[end]] == is_block, side[end], 0).sum(axis=1) for is_block in (True, False))
         for name in np.unique(sheet[wire]):
@@ -943,18 +952,19 @@ def thin_rows(m, min_wall, hinges, wires, tol, cuts):
     known = [joint for joint in found_at(limit) if joint[1] != "a wire" or named(joint)]
     joined = np.vstack([np.zeros((0, 3, 3)), *(joint[3] for joint in known)])
     waists, rest = thinnest_waist(m, limit, joined), thinnest_neck(m, limit, joined) + thinnest_web(cuts, limit, joined)
-    loose = [joint for joint in found_at(limit, bool(waists or wires or any(joint[1] == "a neck" for joint in known))) if named(joint) is None]
-    for i, joint in enumerate(loose):
-        if joint[1] == "a wire":                                            # nothing falls apart without this one, so it only counts where the slices see it too
+    loose = [joint for joint in found_at(limit) or found_at(limit, bool(waists)) if named(joint) is None]
+    bad = [joint for joint in loose if joint[1] != "a wire"]
+    for joint in loose:                                                     # nothing falls apart without a wire beside something stronger, so that is bad only if the slices see it too
+        if joint[1] == "a wire":
             on = touching(np.reshape([spot[2] for spot in waists], (-1, 3)), joint[3], 0.6 * limit)
             waists = [spot for spot, here in zip(waists, on) if not here]
-            loose[i] = joint if on.any() else (joint[0], "unseen")
+            bad += [joint] * bool(on.any())
     say = lambda t, kind, at: f"{t:.2f} at {kind} at ({', '.join(f'{x:.1f}' for x in np.asarray(at) + 0.0)})"
     text = []
     for name in ("hinge", "wire"):
-        if mine := [joint for joint in loose if option.get(joint[1]) == name]:
+        if mine := [joint for joint in bad if option[joint[1]] == name]:
             least, kind, place, _ = min(mine, key=lambda joint: joint[0])
-            same = sum(abs(joint[0] - least) <= tol and option.get(joint[1], "wire") == name for joint in loose)
+            same = sum(abs(joint[0] - least) <= tol and option[joint[1]] == name for joint in loose)
             text.append((least, f"{say(least, kind, place)}{'' if kind == 'a wire' else ', which is all that joins two blocks'}. Make it thicker. "
                          f"Only if it is meant to {'be that thin' if kind == 'a wire' else 'bend or snap off'}, add --{name} {least:.2f}{f' {same}' if same > 1 else ''}"))
     if rest := rest + waists:
