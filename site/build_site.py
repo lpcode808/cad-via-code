@@ -297,7 +297,7 @@ def build():
     mdpage('CONTRIBUTING.md', 'contributing.html', 'Contributing')
     # prompts page
     pb = ''.join(md((DRAFT / 'prompts' / f).read_text()) .replace('<h1', '<h2', 1).replace('</h1>', '</h2>', 1) for f in sorted(p.name for p in (DRAFT / 'prompts').glob('*.md')))
-    page('prompts.html', 'Prompt cards', f'<h1>Prompt cards</h1><p class="lede">Short prompts to start with. Not yet tested end to end.</p>{pb}')
+    page('prompts.html', 'Prompt cards', f'<h1>Prompt cards</h1><p class="lede">Short prompts to start with. The build prompt card has been tested end to end (mesh-checked and rendered, not physically printed); the review pass prompt is not yet tested end to end.</p>{pb}')
     page('caution.html', 'A caution on using these notes', """<h1>A caution on using these notes</h1><p class="lede">Treat each note as a hypothesis you can test in ten minutes.</p>
 <p>These notes were written by people and agents working in one set of sandboxes, on a small number of printers. Do not paste the whole guide into an agent's standing instructions. Give it the short prompt and look up a lesson when something breaks.</p>
 <p>Many numbers here are software checks, or were taken from an assistant's reply without seeing the tool output. Those are marked <span class="tag claimed">claimed</span>. In these notes a person always pressed Start on a printer; an agent never did.</p>""")
