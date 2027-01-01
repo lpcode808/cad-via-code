@@ -1,6 +1,6 @@
 """Run every script in code/ that needs no Blender, and prove the checker fails bad meshes.
 Run from the repository root: python -m pytest -q tests"""
-import json, pathlib, shutil, subprocess, sys
+import contextlib, io, json, pathlib, shutil, subprocess, sys
 import numpy as np
 import pytest
 import trimesh
@@ -11,6 +11,23 @@ sys.path[:0] = [str(ROOT / "code"), str(ROOT / "code/under-the-hood")]
 
 def run(script, *args, cwd):
     return subprocess.run([sys.executable, str(script), *map(str, args)], cwd=cwd, capture_output=True, text=True)
+
+
+def run_check_stl(*args):
+    import check_stl
+    out, err = io.StringIO(), io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = check_stl.main([*map(str, args)])
+    except SystemExit as e:
+        if e.code is None:
+            code = 0
+        elif isinstance(e.code, int):
+            code = e.code
+        else:
+            err.write(f"{e.code}\n")
+            code = 1
+    return subprocess.CompletedProcess(["check_stl.py", *map(str, args)], code, out.getvalue(), err.getvalue())
 
 
 @pytest.fixture(scope="session")
@@ -34,7 +51,7 @@ def block(path, *, drop=0, scale=1.0, lift=0.0):
     ("two expected, one found", {}, ["--bodies", 2], 1, "FAIL body count"),
 ])
 def test_check_stl(tmp_path, name, kw, args, exit_code, must_say):
-    r = run(ROOT / "code/check_stl.py", block(tmp_path / "p.stl", **kw), "--size", 40, 20, 8, *args, cwd=tmp_path)
+    r = run_check_stl(block(tmp_path / "p.stl", **kw), "--size", 40, 20, 8, *args)
     assert r.returncode == exit_code and must_say in r.stdout and "Traceback" not in r.stderr, r.stdout + r.stderr
 
 
